@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Keyring
+GenericName=Password Manager
+Comment=View and remove saved passwords
+Exec=com.oculusdesktop.keyring
+Icon=com.oculusdesktop.keyring
+Terminal=false
+StartupNotify=true
+Categories=GNOME;GTK;Utility;Security;
+Keywords=Password;Secret;Keychain;Credential;
