@@ -11,7 +11,7 @@ use std::{
     fs,
     io::{self, Read, Write},
     os::unix::{
-        fs::{OpenOptionsExt, PermissionsExt},
+        fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
         net::{UnixListener, UnixStream},
         process::CommandExt,
     },
@@ -306,6 +306,13 @@ async fn hold(args: &[String]) -> Result<()> {
     let listener = UnixListener::bind(&socket)?;
     fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))?;
     listener.set_nonblocking(true)?;
+    // A later login replaces the socket with its own holder's, which must not be removed from under it
+    let inode = fs::metadata(&socket)?.ino();
+    let remove_own = || {
+        if fs::metadata(&socket).is_ok_and(|current| current.ino() == inode) {
+            let _ = fs::remove_file(&socket);
+        }
+    };
 
     let deadline = Instant::now() + HOLD_FOR;
     while Instant::now() < deadline {
@@ -334,14 +341,14 @@ async fn hold(args: &[String]) -> Result<()> {
             ("error", false)
         });
         if finished {
-            let _ = fs::remove_file(&socket);
+            remove_own();
         }
         let _ = stream.write_all(reply.as_bytes());
         if finished {
             return Ok(());
         }
     }
-    let _ = fs::remove_file(&socket);
+    remove_own();
     Ok(())
 }
 
