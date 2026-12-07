@@ -1,0 +1,17 @@
+[package]
+name = "oculus-keyring"
+version = "27.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+getrandom = "0.4"
+libc = "0.2"
+# Must stay on the version of the oo7 programs in the image (packages/specs/oculus-rust-oo7).
+oo7 = { version = "=0.7.3", default-features = false, features = ["tokio", "native_crypto"] }
+tokio = { version = "1.52", features = ["macros", "rt"] }
+zeroize = "1"
+
+[dev-dependencies]
+tempfile = "3"

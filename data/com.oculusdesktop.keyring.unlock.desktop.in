@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Keyring
+Comment=Unlock saved passwords after a password change
+Exec=@libexecdir@/oculus-keyring-unlock
+Icon=com.oculusdesktop.keyring
+NoDisplay=true
+OnlyShowIn=Pantheon;
