@@ -6,8 +6,9 @@ The login keyring (oo7) on Oculus Desktop: how it is opened, and the interfaces 
 |---|---|
 | `/usr/libexec/oculus-keyring` (`helper/`, Rust) | PAM hooks. With a TPM, the `login` keyring is encrypted with a random key sealed to it (a systemd credential `oo7-daemon` imports). Existing keyrings are moved over at the next login. |
 | `oculus-keyring-unlock` | Asks for the previous password at login when the login password no longer opens the keyring. |
-| `oculus-keyring-prompter` | The `org.gnome.keyring.SystemPrompter` that shows unlock and password prompts. |
 | `com.oculusdesktop.keyring` | Keyring manager: browse, search, copy and delete saved passwords; lock and change the password of other keyrings. |
+
+Unlock and password prompts come from `oculus-pantheon-agent-polkit` (`org.gnome.keyring.SystemPrompter`).
 
 ## What the TPM protects, and what it does not
 

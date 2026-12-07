@@ -29,15 +29,6 @@ executable(
 )
 
 executable(
-    'oculus-keyring-prompter',
-    'src/prompter/Prompter.vala',
-    dependencies: [glib_dep, gtk_dep, granite_dep, dependency('gcr-4')],
-    c_args: ['-DGCR_API_SUBJECT_TO_CHANGE'],
-    install: true,
-    install_dir: libexecdir
-)
-
-executable(
     'oculus-keyring-unlock',
     'src/unlock/Unlock.vala',
     dependencies: [glib_dep, gtk_dep, granite_dep, dependency('gio-unix-2.0'), meson.get_compiler('vala').find_library('posix')],

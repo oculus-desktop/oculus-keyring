@@ -10,12 +10,6 @@ configure_file(
     configuration: configuration,
     install_dir: get_option('sysconfdir') / 'xdg' / 'autostart'
 )
-configure_file(
-    input: 'org.gnome.keyring.SystemPrompter.service.in',
-    output: 'org.gnome.keyring.SystemPrompter.service',
-    configuration: configuration,
-    install_dir: datadir / 'dbus-1' / 'services'
-)
 
 foreach size : ['16', '24', '32', '48', '64', '128']
     install_data(
