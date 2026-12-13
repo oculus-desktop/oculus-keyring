@@ -36,6 +36,19 @@ executable(
     install_dir: libexecdir
 )
 
+# pam_oculus_pin, the screens' side of PIN sign-in; the service it talks to is helper/src/bin/oculus-pin.rs
+shared_module(
+    'pam_oculus_pin',
+    'pam/pam_oculus_pin.c',
+    name_prefix: '',
+    dependencies: meson.get_compiler('c').find_library('pam'),
+    install: true,
+    install_dir: get_option('libdir') / 'security'
+)
+
+systemd_unit_dir = prefix / 'lib' / 'systemd' / 'system'
+install_data('data/oculus-pin.socket', 'data/oculus-pin@.service', install_dir: systemd_unit_dir)
+
 subdir('data')
 
 install_data('libexec/oculus-keyring-pam-auth', install_dir: libexecdir, install_mode: 'rwxr-xr-x')

@@ -1,0 +1,13 @@
+[Unit]
+Description=PIN sign-in
+
+[Socket]
+ListenStream=/run/oculus-pin.sock
+# The service checks who is asking (socket credentials)
+SocketMode=0666
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=4
+
+[Install]
+WantedBy=sockets.target
