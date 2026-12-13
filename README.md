@@ -19,7 +19,7 @@ passwords (the files are kept). Keyrings other than `login` stay password-based.
 
 ## PIN sign-in
 
-With a TPM, a PIN of 6 to 12 digits can stand in for the password. The PIN authorises a decryption key inside the TPM,
+With a TPM, a PIN of 4 to 12 digits can stand in for the password. The PIN authorises a decryption key inside the TPM,
 and the password is encrypted to that key. `pam_oculus_pin.so` turns the PIN back into the password, so `systemd-homed`, `pam_unix` and the keyring see an ordinary sign-in, and the password keeps
 working. `systemd-homed` has no PIN of its own, and its token and recovery key methods would either be accepted by every
 PAM service or stop password changes.

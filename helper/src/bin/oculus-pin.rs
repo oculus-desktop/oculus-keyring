@@ -36,7 +36,7 @@ use zeroize::Zeroizing;
 const STATE_DIR: &str = "/var/lib/oculus-pin";
 /// Wrong PINs in a row before the PIN is turned off until the password is used.
 const MAX_FAILURES: u32 = 5;
-const PIN_LENGTH: std::ops::RangeInclusive<usize> = 6..=12;
+const PIN_LENGTH: std::ops::RangeInclusive<usize> = 4..=12;
 /// Well within what one RSA-2048 OAEP block holds.
 const MAX_SECRET: usize = 128;
 
@@ -575,10 +575,10 @@ mod tests {
 
     #[test]
     fn pin_rules() {
-        for good in [b"274981".as_slice(), b"100000", b"123457"] {
+        for good in [b"4827".as_slice(), b"274981", b"100000", b"123457"] {
             assert!(pin_is_acceptable(good), "{good:?}");
         }
-        for bad in [b"12345".as_slice(), b"000000", b"123456", b"987654", b"789012", b"27498a", b"2749812749812"] {
+        for bad in [b"482".as_slice(), b"0000", b"1234", b"4321", b"12345", b"000000", b"123456", b"987654", b"789012", b"27498a", b"2749812749812"] {
             assert!(!pin_is_acceptable(bad), "{bad:?}");
         }
     }
