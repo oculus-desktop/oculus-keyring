@@ -41,7 +41,7 @@ shared_module(
     'pam_oculus_pin',
     'pam/pam_oculus_pin.c',
     name_prefix: '',
-    dependencies: meson.get_compiler('c').find_library('pam'),
+    dependencies: [meson.get_compiler('c').find_library('pam'), dependency('libsystemd')],
     install: true,
     install_dir: get_option('libdir') / 'security'
 )

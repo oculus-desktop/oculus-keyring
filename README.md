@@ -29,7 +29,7 @@ Five wrong PINs turn it off until the password is used. The TPM's own lockout co
 key is not bound to boot measurements. Clearing the TPM ends the PIN. A password changed in System Settings is stored for
 the PIN automatically; after any other change the user is asked to set the PIN up again.
 
-**Only the local screens may use the module** (`greetd`, `pantheon-screenlock`). Never add it to a service that a remote
+**Only the local screens may use the module** (`greetd`, `pantheon-screenlock`, and `polkit-1` with `local-only`). Never add it to a service that a remote
 sign-in uses, and a lock screen that takes remote input (RDP) must use a PAM service without it.
 
 ## Wiring (done by the image)
@@ -37,7 +37,8 @@ sign-in uses, and a lock screen that takes remote input (RDP) must use a PAM ser
 `greetd` PAM: `oculus-keyring-pam-auth` after `system-auth`, and `oculus-keyring skip-pam-oo7` before the `pam_oo7`
 session line. The auth hook needs the SELinux label `xdm_unconfined_exec_t`.
 `greetd` and `pantheon-screenlock` PAM: `auth [success=ignore ignore=ignore default=die] pam_oculus_pin.so` before
-`system-auth`. `oculus-pin.socket` enabled by preset, and a SELinux rule for `greetd` to reach it.
+`system-auth`. `polkit-1` PAM: the same line with `local-only` (SSH callers and RDP sessions are refused; gala marks an
+RDP client with `$XDG_RUNTIME_DIR/oculus-remote-client`). `oculus-pin.socket` enabled by preset, and a SELinux rule for `greetd` to reach it.
 
 ## Building
 

@@ -7,6 +7,12 @@
  *
  *     auth [success=ignore ignore=ignore default=die] pam_oculus_pin.so
  *
+ * A service that remote callers can also reach (polkit-1: pkttyagent over SSH, or an RDP client in the graphical session)
+ * adds the argument local-only. The PIN is then only taken when the process that asked for authentication, the parent
+ * of the setuid helper, belongs to a local graphical logind session, and the compositor has not said that a remote
+ * desktop client is connected (it creates $XDG_RUNTIME_DIR/oculus-remote-client). Otherwise the module does nothing,
+ * so whatever was typed is an ordinary, and wrong, password.
+ *
  * The answer to the prompt is sent to oculus-pin (see helper/src/bin/oculus-pin.rs). A PIN comes back as the password,
  * which replaces it as PAM_AUTHTOK for the modules that follow. Anything else is left alone. The module only ever returns
  * PAM_IGNORE, or PAM_AUTH_ERR for a PIN that was refused.
@@ -21,8 +27,11 @@
 #include <syslog.h>
 #include <unistd.h>
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <security/pam_ext.h>
 #include <security/pam_modules.h>
+#include <systemd/sd-login.h>
 
 #define SOCKET_PATH "/run/oculus-pin.sock"
 #define BUFFER_SIZE 4096
@@ -96,6 +105,37 @@ out:
     return result;
 }
 
+/* For local-only: is whoever asked for this authentication sitting at this computer? */
+static int
+caller_is_local (void)
+{
+    char path[64];
+    char *session = NULL;
+    char *type = NULL;
+    int local = 0;
+
+    /* The compositor marks the session while a remote desktop client is connected */
+    snprintf (path, sizeof path, "/run/user/%u/oculus-remote-client", (unsigned) getuid ());
+    if (access (path, F_OK) == 0 || errno != ENOENT) {
+        /* Not being able to tell is as good as a remote client: the password still works */
+        return 0;
+    }
+
+    /* The helper is run by the agent, which belongs to the session that is asking */
+    if (sd_pid_get_session (getppid (), &session) < 0) {
+        return 0;
+    }
+
+    if (sd_session_is_remote (session) == 0 && sd_session_get_type (session, &type) >= 0
+        && type != NULL && (strcmp (type, "wayland") == 0 || strcmp (type, "x11") == 0)) {
+        local = 1;
+    }
+
+    free (session);
+    free (type);
+    return local;
+}
+
 int
 pam_sm_authenticate (pam_handle_t *handle, int flags, int argc, const char **argv)
 {
@@ -107,8 +147,12 @@ pam_sm_authenticate (pam_handle_t *handle, int flags, int argc, const char **arg
     int result = PAM_IGNORE;
 
     (void) flags;
-    (void) argc;
-    (void) argv;
+
+    for (int i = 0; i < argc; i++) {
+        if (strcmp (argv[i], "local-only") == 0 && !caller_is_local ()) {
+            return PAM_IGNORE;
+        }
+    }
 
     if (pam_get_item (handle, PAM_RHOST, &remote_host) == PAM_SUCCESS
         && remote_host != NULL && *(const char *) remote_host != '\0') {
