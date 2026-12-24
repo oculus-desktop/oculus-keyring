@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.oculusdesktop.keyring</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Keyring</name>
+  <summary>View and remove saved passwords</summary>
+  <description>
+    <p>See the passwords that apps and websites have saved on this computer, and remove the ones you no longer need.</p>
+  </description>
+  <launchable type="desktop-id">com.oculusdesktop.keyring.desktop</launchable>
+  <developer id="com.oculusdesktop">
+    <name>Oculus Desktop</name>
+  </developer>
+  <url type="homepage">https://github.com/oculus-desktop/oculus-keyring</url>
+  <url type="bugtracker">https://github.com/oculus-desktop/os-image/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

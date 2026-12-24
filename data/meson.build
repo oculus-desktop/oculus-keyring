@@ -2,6 +2,7 @@ configuration = configuration_data()
 configuration.set('libexecdir', libexecdir)
 
 install_data('com.oculusdesktop.keyring.desktop', install_dir: datadir / 'applications')
+install_data('com.oculusdesktop.keyring.metainfo.xml', install_dir: datadir / 'metainfo')
 install_data('com.oculusdesktop.keyring.gschema.xml', install_dir: datadir / 'glib-2.0' / 'schemas')
 
 configure_file(
