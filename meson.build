@@ -31,6 +31,7 @@ executable(
 executable(
     'oculus-keyring-unlock',
     'src/unlock/Unlock.vala',
+    'src/unlock/Main.vala',
     dependencies: [glib_dep, gtk_dep, granite_dep, dependency('gio-unix-2.0'), meson.get_compiler('vala').find_library('posix')],
     install: true,
     install_dir: libexecdir
@@ -50,6 +51,7 @@ systemd_unit_dir = prefix / 'lib' / 'systemd' / 'system'
 install_data('data/oculus-pin.socket', 'data/oculus-pin@.service', install_dir: systemd_unit_dir)
 
 subdir('data')
+subdir('tests')
 
 install_data('libexec/oculus-keyring-pam-auth', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
 

@@ -180,9 +180,4 @@ public class Keyring.UnlockApp : Gtk.Application {
             return "error";
         }
     }
-
-    public static int main (string[] args) {
-        Intl.setlocale (LocaleCategory.ALL, "");
-        return new UnlockApp ().run (args);
-    }
 }
