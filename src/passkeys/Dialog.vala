@@ -92,9 +92,13 @@ public class Passkeys.Dialog : Granite.MessageDialog {
     public void show_choices (string primary, string secondary, GenericArray<Choice> choices) {
         step (primary, secondary);
         var list = new Gtk.ListBox () {
-            selection_mode = Gtk.SelectionMode.NONE
+            selection_mode = Gtk.SelectionMode.NONE,
+            show_separators = true,
+            overflow = Gtk.Overflow.HIDDEN,
+            width_request = 360,
+            margin_top = 6
         };
-        list.add_css_class ("boxed-list");
+        list.add_css_class ("rich-list");
         list.add_css_class (Granite.CssClass.CARD);
         foreach (var choice in choices.data) {
             var image = new Gtk.Image.from_icon_name (choice.icon) {
@@ -110,17 +114,21 @@ public class Passkeys.Dialog : Granite.MessageDialog {
             };
             subtitle.add_css_class (Granite.CssClass.DIM);
             subtitle.add_css_class (Granite.CssClass.SMALL);
-            var labels = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+            var labels = new Gtk.Box (Gtk.Orientation.VERTICAL, 3) {
+                hexpand = true,
+                valign = Gtk.Align.CENTER
+            };
             labels.append (title);
             labels.append (subtitle);
             var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12) {
                 margin_top = 6,
                 margin_bottom = 6,
-                margin_start = 12,
-                margin_end = 12
+                margin_start = 6,
+                margin_end = 6
             };
             box.append (image);
             box.append (labels);
+            box.append (new Gtk.Image.from_icon_name ("pan-end-symbolic"));
             list.append (new Gtk.ListBoxRow () { child = box });
         }
         list.row_activated.connect (on_row_activated);
