@@ -23,6 +23,24 @@ private bool on_client (SocketConnection connection, Object? source) {
     return true;
 }
 
+// Each case starts with nothing asked for or restarted, and no prompt open
+private void set_up (void* fixture) {
+    requests = {};
+    reply = "ok";
+    FileUtils.unlink (systemctl_log);
+    FileUtils.unlink (Path.build_filename (run_dir, "state"));
+}
+
+private void tear_down (void* fixture) {
+    foreach (var window in app.get_windows ().copy ()) {
+        window.destroy ();
+    }
+    var sock = Path.build_filename (run_dir, "sock");
+    if (FileUtils.test (sock + ".away", FileTest.EXISTS)) {
+        FileUtils.rename (sock + ".away", sock);
+    }
+}
+
 private Keyring.UnlockApp start (string state) {
     requests = {};
     FileUtils.unlink (systemctl_log);
@@ -35,6 +53,7 @@ private Keyring.UnlockApp start (string state) {
     return app;
 }
 
+// Closes the prompt, for the cases that open a second one
 private void finish () {
     foreach (var window in app.get_windows ().copy ()) {
         window.destroy ();
@@ -82,11 +101,9 @@ private void previous_password_unlocks () {
     reply = "ok";
     dialog.response (Gtk.ResponseType.ACCEPT);
     wait_for (() => restarted () && !dialog.visible);
-    finish ();
 }
 
 private void forgotten_password_starts_over_only_when_confirmed () {
-    reply = "ok";
     start ("mismatch");
     var dialog = dialog_titled ("Enter your previous password");
     dialog.response (Gtk.ResponseType.REJECT);
@@ -97,7 +114,6 @@ private void forgotten_password_starts_over_only_when_confirmed () {
     dialog_titled ("Start a new keyring?").response (Gtk.ResponseType.ACCEPT);
     wait_for (() => restarted ());
     assert_cmpstr (requests[0], EQ, "reset\n");
-    finish ();
 }
 
 private void not_now_dismisses () {
@@ -106,7 +122,6 @@ private void not_now_dismisses () {
     wait_for (() => requests.length == 1 && app.get_windows ().length () == 0);
     assert_cmpstr (requests[0], EQ, "dismiss\n");
     assert_false (restarted ());
-    finish ();
 }
 
 private void unreadable_keyring_offers_a_new_one () {
@@ -121,7 +136,6 @@ private void unreadable_keyring_offers_a_new_one () {
     dialog_titled (title).response (Gtk.ResponseType.CANCEL);
     wait_for (() => requests.length == 1 && app.get_windows ().length () == 0);
     assert_cmpstr (requests[0], EQ, "dismiss\n");
-    finish ();
 }
 
 private void nothing_to_ask_without_a_socket () {
@@ -129,7 +143,6 @@ private void nothing_to_ask_without_a_socket () {
     FileUtils.rename (sock, sock + ".away");
     start ("mismatch");
     assert_cmpuint (app.get_windows ().length (), EQ, 0);
-    FileUtils.rename (sock + ".away", sock);
 }
 
 public static int main (string[] args) {
@@ -173,11 +186,15 @@ public static int main (string[] args) {
     socket.run.connect (on_client);
     socket.start ();
 
-    Test.add_func ("/unlock/previous-password", previous_password_unlocks);
-    Test.add_func ("/unlock/forgotten", forgotten_password_starts_over_only_when_confirmed);
-    Test.add_func ("/unlock/not-now", not_now_dismisses);
-    Test.add_func ("/unlock/unreadable", unreadable_keyring_offers_a_new_one);
-    Test.add_func ("/unlock/no-socket", nothing_to_ask_without_a_socket);
+    var suite = new TestSuite ("unlock");
+    suite.add (new TestCase ("previous-password", set_up, (fixture) => previous_password_unlocks (), tear_down));
+    suite.add (new TestCase ("forgotten", set_up,
+        (fixture) => forgotten_password_starts_over_only_when_confirmed (), tear_down));
+    suite.add (new TestCase ("not-now", set_up, (fixture) => not_now_dismisses (), tear_down));
+    suite.add (new TestCase ("unreadable", set_up,
+        (fixture) => unreadable_keyring_offers_a_new_one (), tear_down));
+    suite.add (new TestCase ("no-socket", set_up, (fixture) => nothing_to_ask_without_a_socket (), tear_down));
+    TestSuite.get_root ().add_suite ((owned) suite);
     var result = Test.run ();
     FileUtils.unlink (systemctl_log);
     foreach (var name in new string[] { "sock", "state", "systemctl" }) {

@@ -162,6 +162,19 @@ void forget_all () {
     helper.reset ();
 }
 
+// Each case starts with no passkeys kept and a helper that answers as at first
+void set_up (void* fixture) {
+    forget_all ();
+}
+
+void tear_down (void* fixture) {
+    var toplevels = Gtk.Window.list_toplevels ();
+    foreach (unowned var toplevel in toplevels) {
+        ((Gtk.Window) toplevel).destroy ();
+    }
+    forget_all ();
+}
+
 private void encodings () {
     try {
         uint8[] bytes = { 0xfb, 0xff, 0x00, 0x10 };
@@ -280,7 +293,6 @@ private void options_are_checked () {
 }
 
 private void a_passkey_is_made_and_used () {
-    forget_all ();
     try {
         var made = json (make (creation_options ("dXNlcjE", ""","extensions":{"credProps":true}""")));
         assert_cmpstr (made.get_string_member ("type"), EQ, "public-key");
@@ -328,7 +340,6 @@ private void a_passkey_is_made_and_used () {
 }
 
 private void one_passkey_per_account () {
-    forget_all ();
     try {
         var first = json (make (creation_options ())).get_string_member ("id");
         var other = json (make (creation_options ("dXNlcjI"))).get_string_member ("id");
@@ -345,7 +356,6 @@ private void one_passkey_per_account () {
 }
 
 private void refusals () {
-    forget_all ();
     try {
         authenticate (request_options ());
         assert_not_reached ();
@@ -431,7 +441,6 @@ private void answers (Variant reply, uint code, string key, string? value = null
 }
 
 private void the_portal_is_served () {
-    forget_all ();
     const string WEB = "com.oculusdesktop.web";
     try {
         answers (portal_call (portal, "CreateCredential", create_parameters (WEB)), 0, "registration_response_json");
@@ -468,7 +477,6 @@ private void the_portal_is_served () {
 }
 
 private void closing_the_request_cancels () {
-    forget_all ();
     try {
         make (creation_options ());
         foreach (var method in new string[] { "GetCredential", "CreateCredential" }) {
@@ -566,13 +574,16 @@ public static int main (string[] args) {
     Test.add_func ("/passkeys/error-names", error_names);
     Test.add_func ("/passkeys/sites", sites);
     Test.add_func ("/passkeys/options", options_are_checked);
-    Test.add_func ("/passkeys/make-and-use", a_passkey_is_made_and_used);
-    Test.add_func ("/passkeys/per-account", one_passkey_per_account);
-    Test.add_func ("/passkeys/refusals", refusals);
-    Test.add_func ("/passkeys/portal", the_portal_is_served);
-    Test.add_func ("/passkeys/close", closing_the_request_cancels);
+    var suite = new TestSuite ("passkeys");
+    suite.add (new TestCase ("make-and-use", set_up, (fixture) => a_passkey_is_made_and_used (), tear_down));
+    suite.add (new TestCase ("per-account", set_up, (fixture) => one_passkey_per_account (), tear_down));
+    suite.add (new TestCase ("refusals", set_up, (fixture) => refusals (), tear_down));
+    suite.add (new TestCase ("portal", set_up, (fixture) => the_portal_is_served (), tear_down));
+    suite.add (new TestCase ("close", set_up, (fixture) => closing_the_request_cancels (), tear_down));
+    add_dialog_tests (suite);
+    TestSuite.get_root ().add_suite ((owned) suite);
+    // Nothing to set up
     Test.add_func ("/passkeys/name-taken", the_program_gives_way);
-    add_dialog_tests ();
     var result = Test.run ();
     test_bus.stop ();
     FileUtils.unlink (helper.path);

@@ -6,36 +6,89 @@ private FakeCollection work;
 private FakePasswords passwords;
 private FakePrompt password_prompt;
 private Gtk.Application app;
+private Keyring.MainWindow window;
 
-private void start_service () throws Error {
-    var bus = Bus.get_sync (BusType.SESSION);
-    service = new FakeService ();
-    passwords = new FakePasswords ();
-    password_prompt = new FakePrompt ();
-    bus.register_object (SECRETS, service);
-    bus.register_object (SECRETS, passwords);
-    bus.register_object (SECRETS + "/prompt/p0", password_prompt);
+// What a case's stand-in is exported as, apart from its items
+private uint[] exported;
 
-    var session = new FakeCollection ("session", "Session");
-    work = new FakeCollection ("work", "Work");
-    login = new FakeCollection ("login", "login");
-    foreach (var collection in new FakeCollection[] { session, work, login }) {
-        bus.register_object (collection.path, collection);
-        service.list.add (collection);
-    }
-    login.add (bus, "Wifi at home", "hunter2", { "xdg:schema", "x", "server", "router.example" });
-    login.add (bus, "Email", "s3cret", { "username", "sam", "host", "mail.example", "xdg:schema", "y" });
-    work.add (bus, "Build server", "pw", { "user", "ci" });
-    // Every item has a detail: Granite.ListItem raises a critical when handed an empty description
-    work.add (bus, "Chat", "pw2", { "user", "ci" });
-
-    var reply = bus.call_sync (
+private void claim_name () throws Error {
+    var reply = Bus.get_sync (BusType.SESSION).call_sync (
         "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
         new Variant ("(su)", "org.freedesktop.secrets", (uint32) 4), null, DBusCallFlags.NONE, -1
     );
     uint32 code;
     reply.get ("(u)", out code);
     assert_cmpuint (code, EQ, 1);
+}
+
+// A stand-in of the case's own, with the keyrings and passwords as they were at first
+private void set_up_service (void* fixture) {
+    try {
+        var bus = Bus.get_sync (BusType.SESSION);
+        service = new FakeService ();
+        passwords = new FakePasswords ();
+        password_prompt = new FakePrompt ();
+        exported = {};
+        exported += bus.register_object (SECRETS, service);
+        exported += bus.register_object (SECRETS, passwords);
+        exported += bus.register_object (SECRETS + "/prompt/p0", password_prompt);
+
+        var session = new FakeCollection ("session", "Session");
+        work = new FakeCollection ("work", "Work");
+        login = new FakeCollection ("login", "login");
+        foreach (var collection in new FakeCollection[] { session, work, login }) {
+            exported += bus.register_object (collection.path, collection);
+            service.list.add (collection);
+        }
+        login.add (bus, "Wifi at home", "hunter2", { "xdg:schema", "x", "server", "router.example" });
+        login.add (bus, "Email", "s3cret", { "username", "sam", "host", "mail.example", "xdg:schema", "y" });
+        work.add (bus, "Build server", "pw", { "user", "ci" });
+        // Every item has a detail: Granite.ListItem raises a critical when handed an empty description
+        work.add (bus, "Chat", "pw2", { "user", "ci" });
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+}
+
+private void set_up (void* fixture) {
+    set_up_service (fixture);
+    window = open_window ();
+}
+
+private void drain () {
+    while (MainContext.default ().iteration (false)) {
+    }
+}
+
+private void tear_down (void* fixture) {
+    var toplevels = Gtk.Window.list_toplevels ();
+    foreach (unowned var toplevel in toplevels) {
+        ((Gtk.Window) toplevel).destroy ();
+    }
+    window = null;
+    drain ();
+
+    try {
+        var bus = Bus.get_sync (BusType.SESSION);
+        foreach (var collection in service.list.data) {
+            collection.unexport_items (bus);
+        }
+        foreach (var id in exported) {
+            bus.unregister_object (id);
+        }
+    } catch (IOError e) {
+        error ("%s", e.message);
+    }
+    // libsecret keeps what it has seen; the next case starts afresh
+    Secret.Service.disconnect ();
+    drain ();
+    FileUtils.unlink (chip_credential ());
+}
+
+private string chip_credential () {
+    return Path.build_filename (
+        Environment.get_user_config_dir (), "credstore.encrypted", "oo7.keyring-encryption-password"
+    );
 }
 
 private Gtk.ListBox list_of (Gtk.Widget window, Type row_type) {
@@ -89,28 +142,7 @@ private Keyring.MainWindow open_window () {
     return window;
 }
 
-private void reset_items () {
-    try {
-        var bus = Bus.get_sync (BusType.SESSION);
-        if (login.list.length < 2) {
-            login.add (bus, "Wifi at home", "hunter2", { "server", "router.example" });
-            properties_changed (login.path, "org.freedesktop.Secret.Collection", "Items", login.items);
-        }
-    } catch (Error e) {
-        error ("%s", e.message);
-    }
-    login.set_lock (false);
-    work.set_lock (false);
-}
-
-private void close_window (Keyring.MainWindow window) {
-    window.destroy ();
-    while (MainContext.default ().iteration (false)) {
-    }
-}
-
 private void lists_keyrings_and_sorts_passwords () {
-    var window = open_window ();
     var keyrings = list_of (window, typeof (Keyring.CollectionRow));
     // The session keyring is left out, and the login keyring is picked though it is not first
     assert_null (keyrings.get_row_at_index (2));
@@ -122,28 +154,23 @@ private void lists_keyrings_and_sorts_passwords () {
     assert_true (has_text (window, "sam · mail.example"));
     // The login keyring's password follows the login password
     assert_false (button_with_icon (window, "dialog-password").visible);
-    close_window (window);
 }
 
 private void security_chip_keyring_cannot_be_locked () {
-    var dir = Path.build_filename (Environment.get_user_config_dir (), "credstore.encrypted");
-    var credential = Path.build_filename (dir, "oo7.keyring-encryption-password");
-    DirUtils.create_with_parents (dir, 0700);
+    var credential = chip_credential ();
+    DirUtils.create_with_parents (Path.get_dirname (credential), 0700);
     try {
         FileUtils.set_contents (credential, "x");
     } catch (FileError e) {
         error ("%s", e.message);
     }
-    var window = open_window ();
+    window = open_window ();
     var row = (Keyring.CollectionRow) list_of (window, typeof (Keyring.CollectionRow)).get_selected_row ();
     assert_true (row.uses_chip);
     assert_false (button_with_icon (window, "changes-").visible);
-    close_window (window);
-    FileUtils.unlink (credential);
 }
 
 private void search_filters_passwords () {
-    var window = open_window ();
     var entry = (Gtk.SearchEntry) all (window, typeof (Gtk.SearchEntry))[0];
     var row = (Keyring.ItemRow) all (window, typeof (Keyring.ItemRow))[0];
     assert_true (row.matches ("MAIL.example"));
@@ -153,11 +180,9 @@ private void search_filters_passwords () {
     wait_for (() => stack_of (window).visible_child_name == "no-results");
     entry.text = "wifi";
     wait_for (() => stack_of (window).visible_child_name == "items");
-    close_window (window);
 }
 
 private void locking_and_unlocking () {
-    var window = open_window ();
     var button = button_with_icon (window, "changes-");
     button.clicked ();
     wait_for (() => stack_of (window).visible_child_name == "locked");
@@ -169,11 +194,9 @@ private void locking_and_unlocking () {
     wait_for (() => stack_of (window).visible_child_name == "items");
     assert_false (login.locked);
     assert_cmpuint (item_labels (window).length, EQ, 2);
-    close_window (window);
 }
 
 private void delete_can_be_undone () {
-    var window = open_window ();
     var row = (Keyring.ItemRow) all (window, typeof (Keyring.ItemRow))[0];
     var deleted = login.deleted;
     button_with_icon (row, "edit-delete").clicked ();
@@ -182,11 +205,9 @@ private void delete_can_be_undone () {
     ((ActionGroup) window).activate_action ("undo", null);
     wait_for (() => row.get_child_visible ());
     assert_cmpuint (login.deleted, EQ, deleted);
-    close_window (window);
 }
 
 private void closing_removes_what_was_deleted () {
-    var window = open_window ();
     var row = (Keyring.ItemRow) all (window, typeof (Keyring.ItemRow))[1];
     assert_cmpstr (row.item.get_label (), EQ, "Wifi at home");
     var deleted = login.deleted;
@@ -198,11 +219,9 @@ private void closing_removes_what_was_deleted () {
     window.close ();
     wait_for (() => login.deleted == deleted + 1);
     assert_cmpuint (login.list.length, EQ, 1);
-    reset_items ();
 }
 
 private void other_keyring_password_can_be_changed () {
-    var window = open_window ();
     var keyrings = list_of (window, typeof (Keyring.CollectionRow));
     // libsecret lists keyrings in no particular order
     var other = (Keyring.CollectionRow) keyrings.get_row_at_index (0);
@@ -232,12 +251,9 @@ private void other_keyring_password_can_be_changed () {
         }
     }
     assert_true (found);
-    passwords.refuse = false;
-    close_window (window);
 }
 
 private void details_dialog_shows_the_secret () {
-    var window = open_window ();
     var rows = all (window, typeof (Keyring.ItemRow));
     var email = (Keyring.ItemRow) rows[0];
     var dialog = new Keyring.ItemDialog (email.item);
@@ -251,13 +267,24 @@ private void details_dialog_shows_the_secret () {
     dialog.delete_requested.connect (() => asked++);
     dialog.response (Gtk.ResponseType.REJECT);
     assert_cmpint (asked, EQ, 1);
-    close_window (window);
+}
+
+// Each case has its own Secret Service now, so the list being filled again needs a case of its own
+private void a_new_keyring_is_listed () {
+    try {
+        var added = new FakeCollection ("family", "Family");
+        exported += Bus.get_sync (BusType.SESSION).register_object (added.path, added);
+        service.list.add (added);
+        properties_changed (SECRETS, "org.freedesktop.Secret.Service", "Collections", service.collections);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    wait_for (() => list_of (window, typeof (Keyring.CollectionRow)).get_row_at_index (2) != null);
 }
 
 private void passkeys_are_not_shown_as_passwords () {
-    FakeItem item = null;
     try {
-        item = login.add (
+        login.add (
             Bus.get_sync (BusType.SESSION), "Passkey for example.com (sam)", "{}",
             { "xdg:schema", Passkeys.Passkey.SCHEMA, "rp-id", "example.com", "user-name", "sam",
               "user-display-name", "Sam Jones", "created", "1800000000" }
@@ -266,7 +293,7 @@ private void passkeys_are_not_shown_as_passwords () {
     } catch (Error e) {
         error ("%s", e.message);
     }
-    var window = new Keyring.MainWindow (app);
+    window = new Keyring.MainWindow (app);
     window.present ();
     wait_for (() => item_labels (window).length == 3);
     assert_true (has_text (window, "example.com"));
@@ -286,8 +313,6 @@ private void passkeys_are_not_shown_as_passwords () {
     assert_true (has_text (dialog, "Sam Jones"));
     assert_true (has_text (dialog, "sam"));
     dialog.destroy ();
-    close_window (window);
-    login.remove (item);
 }
 
 public static int main (string[] args) {
@@ -306,22 +331,30 @@ public static int main (string[] args) {
     Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
     Granite.init ();
     try {
-        start_service ();
+        claim_name ();
         app = new Gtk.Application ("com.oculusdesktop.keyring.test", ApplicationFlags.NON_UNIQUE);
         app.register ();
     } catch (Error e) {
         error ("%s", e.message);
     }
 
-    Test.add_func ("/window/lists", lists_keyrings_and_sorts_passwords);
-    Test.add_func ("/window/security-chip", security_chip_keyring_cannot_be_locked);
-    Test.add_func ("/window/search", search_filters_passwords);
-    Test.add_func ("/window/lock", locking_and_unlocking);
-    Test.add_func ("/window/undo", delete_can_be_undone);
-    Test.add_func ("/window/close-deletes", closing_removes_what_was_deleted);
-    Test.add_func ("/window/change-password", other_keyring_password_can_be_changed);
-    Test.add_func ("/dialog/secret", details_dialog_shows_the_secret);
-    Test.add_func ("/window/passkeys", passkeys_are_not_shown_as_passwords);
+    var windows = new TestSuite ("window");
+    windows.add (new TestCase ("lists", set_up, (fixture) => lists_keyrings_and_sorts_passwords (), tear_down));
+    windows.add (new TestCase ("security-chip", set_up_service,
+        (fixture) => security_chip_keyring_cannot_be_locked (), tear_down));
+    windows.add (new TestCase ("search", set_up, (fixture) => search_filters_passwords (), tear_down));
+    windows.add (new TestCase ("lock", set_up, (fixture) => locking_and_unlocking (), tear_down));
+    windows.add (new TestCase ("undo", set_up, (fixture) => delete_can_be_undone (), tear_down));
+    windows.add (new TestCase ("close-deletes", set_up, (fixture) => closing_removes_what_was_deleted (), tear_down));
+    windows.add (new TestCase ("change-password", set_up,
+        (fixture) => other_keyring_password_can_be_changed (), tear_down));
+    windows.add (new TestCase ("keyring-appears", set_up, (fixture) => a_new_keyring_is_listed (), tear_down));
+    windows.add (new TestCase ("passkeys", set_up_service,
+        (fixture) => passkeys_are_not_shown_as_passwords (), tear_down));
+    TestSuite.get_root ().add_suite ((owned) windows);
+    var dialogs = new TestSuite ("dialog");
+    dialogs.add (new TestCase ("secret", set_up, (fixture) => details_dialog_shows_the_secret (), tear_down));
+    TestSuite.get_root ().add_suite ((owned) dialogs);
     var result = Test.run ();
     test_bus.stop ();
     DirUtils.remove (Path.build_filename (config, "credstore.encrypted"));

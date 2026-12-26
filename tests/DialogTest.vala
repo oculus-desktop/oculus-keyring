@@ -145,7 +145,6 @@ private const string ROAMING = ""","authenticatorSelection":{"authenticatorAttac
 private const string BUILT_IN = ""","authenticatorSelection":{"authenticatorAttachment":"platform"}""";
 
 private void the_place_is_chosen () {
-    forget_all ();
     var one = flow ();
     var asked = new Asked ().register (one, creation_options (), "wayland:handle");
     shows (one, "Create a passkey for example.com");
@@ -165,7 +164,6 @@ private void the_place_is_chosen () {
 }
 
 private void a_security_key_is_followed () {
-    forget_all ();
     var one = flow ();
     one.bluetooth = false;
     var asked = new Asked ().register (one, creation_options ("dXNlcjE", ROAMING));
@@ -211,7 +209,6 @@ private void a_security_key_is_followed () {
 }
 
 private void a_phone_is_followed () {
-    forget_all ();
     var one = flow ();
     var asked = new Asked ().sign_in (one, request_options ());
     shows (one, "Sign in to example.com");
@@ -344,7 +341,6 @@ private void requests_can_be_given_up () {
 }
 
 private void accounts_here_are_offered () {
-    forget_all ();
     var one = flow ();
     var first = new Asked ().register (one, creation_options ("dXNlcjE", BUILT_IN));
     first.succeeds ();
@@ -375,7 +371,6 @@ private void accounts_here_are_offered () {
 }
 
 private void an_account_is_not_made_twice () {
-    forget_all ();
     var first = new Asked ().register (flow (), creation_options ("dXNlcjE", BUILT_IN));
     first.succeeds ();
     var id = json (first.response).get_string_member ("id");
@@ -442,15 +437,19 @@ private void the_real_parts_are_joined () {
     external.cancel ();
 }
 
-void add_dialog_tests () {
-    Test.add_func ("/passkeys/dialogs/place", the_place_is_chosen);
-    Test.add_func ("/passkeys/dialogs/security-key", a_security_key_is_followed);
-    Test.add_func ("/passkeys/dialogs/phone", a_phone_is_followed);
-    Test.add_func ("/passkeys/dialogs/unreadable-accounts", an_unreadable_account_list_is_survived);
-    Test.add_func ("/passkeys/dialogs/failures", failures_are_explained);
-    Test.add_func ("/passkeys/dialogs/given-up", requests_can_be_given_up);
-    Test.add_func ("/passkeys/dialogs/accounts-here", accounts_here_are_offered);
-    Test.add_func ("/passkeys/dialogs/excluded", an_account_is_not_made_twice);
-    Test.add_func ("/passkeys/dialogs/no-chip", a_computer_without_a_chip_offers_the_rest);
-    Test.add_func ("/passkeys/dialogs/real-parts", the_real_parts_are_joined);
+void add_dialog_tests (TestSuite passkeys) {
+    var suite = new TestSuite ("dialogs");
+    suite.add (new TestCase ("place", set_up, (fixture) => the_place_is_chosen (), tear_down));
+    suite.add (new TestCase ("security-key", set_up, (fixture) => a_security_key_is_followed (), tear_down));
+    suite.add (new TestCase ("phone", set_up, (fixture) => a_phone_is_followed (), tear_down));
+    suite.add (new TestCase ("unreadable-accounts", set_up,
+        (fixture) => an_unreadable_account_list_is_survived (), tear_down));
+    suite.add (new TestCase ("failures", set_up, (fixture) => failures_are_explained (), tear_down));
+    suite.add (new TestCase ("given-up", set_up, (fixture) => requests_can_be_given_up (), tear_down));
+    suite.add (new TestCase ("accounts-here", set_up, (fixture) => accounts_here_are_offered (), tear_down));
+    suite.add (new TestCase ("excluded", set_up, (fixture) => an_account_is_not_made_twice (), tear_down));
+    suite.add (new TestCase ("no-chip", set_up,
+        (fixture) => a_computer_without_a_chip_offers_the_rest (), tear_down));
+    suite.add (new TestCase ("real-parts", set_up, (fixture) => the_real_parts_are_joined (), tear_down));
+    passkeys.add_suite ((owned) suite);
 }

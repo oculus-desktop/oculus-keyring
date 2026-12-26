@@ -84,6 +84,8 @@ public class FakeCollection : Object {
     public string path = "";
     [DBus (visible = false)]
     public uint deleted = 0;
+    // Every item ever exported, deleted ones too, for unregistering
+    private uint[] exported = {};
     private uint next = 0;
 
     // What CreateItem gets: the label and attributes as the item's properties
@@ -119,9 +121,16 @@ public class FakeCollection : Object {
             item.table.insert (attributes[i], attributes[i + 1]);
         }
         item.path = "%s/i%u".printf (path, next++);
-        bus.register_object (item.path, item);
+        exported += bus.register_object (item.path, item);
         list.add (item);
         return item;
+    }
+
+    [DBus (visible = false)]
+    public void unexport_items (DBusConnection bus) {
+        foreach (var id in exported) {
+            bus.unregister_object (id);
+        }
     }
 
     [DBus (visible = false)]
