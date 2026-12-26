@@ -38,10 +38,13 @@ executable(
 )
 
 # pam_oculus_pin, the screens' side of PIN sign-in; the service it talks to is helper/src/bin/oculus-pin.rs
+# local-only also trusts the polkit agent, from oculus-pantheon-agent-polkit
+agent_path = prefix / get_option('libexecdir') / 'policykit-1-pantheon' / 'io.elementary.desktop.agent-polkit'
 shared_module(
     'pam_oculus_pin',
     'pam/pam_oculus_pin.c',
     name_prefix: '',
+    c_args: ['-DAGENT_PATH="@0@"'.format(agent_path)],
     dependencies: [meson.get_compiler('c').find_library('pam'), dependency('libsystemd')],
     install: true,
     install_dir: get_option('libdir') / 'security'

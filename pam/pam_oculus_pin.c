@@ -8,10 +8,16 @@
  *     auth [success=ignore ignore=ignore default=die] pam_oculus_pin.so
  *
  * A service that remote callers can also reach (polkit-1: pkttyagent over SSH, or an RDP client in the graphical session)
- * adds the argument local-only. The PIN is then only taken when the process that asked for authentication, the parent
- * of the setuid helper, belongs to a local graphical logind session, and the compositor has not said that a remote
- * desktop client is connected (it creates $XDG_RUNTIME_DIR/oculus-remote-client). Otherwise the module does nothing,
- * so whatever was typed is an ordinary, and wrong, password.
+ * adds the argument local-only. The PIN is then only taken when the caller is local, and the compositor has not said
+ * that a remote desktop client is connected (it creates $XDG_RUNTIME_DIR/oculus-remote-client). Otherwise the module
+ * does nothing, so whatever was typed is an ordinary, and wrong, password.
+ *
+ * The caller is the process that asked for authentication, the parent of the setuid polkit-agent-helper-1. It is local
+ * when it belongs to a local graphical logind session, or when it is the Pantheon polkit agent: that runs as a user
+ * service, which belongs to no session, so its user's graphical session has to be local instead. Nothing else without a
+ * session is local, since anyone signed in remotely can start such a process (systemd-run --user pkttyagent).
+ *
+ * A helper started by polkit-agent-helper.socket (not enabled in Oculus Desktop) is a child of systemd, and is refused.
  *
  * The answer to the prompt is sent to oculus-pin (see helper/src/bin/oculus-pin.rs). A PIN comes back as the password,
  * which replaces it as PAM_AUTHTOK for the modules that follow. Anything else is left alone. The module only ever returns
@@ -22,6 +28,7 @@
 #include <pwd.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/un.h>
 #include <syslog.h>
@@ -33,7 +40,17 @@
 #include <security/pam_modules.h>
 #include <systemd/sd-login.h>
 
+/* The tests point these somewhere else */
+#ifndef SOCKET_PATH
 #define SOCKET_PATH "/run/oculus-pin.sock"
+#endif
+#ifndef RUNTIME_ROOT
+#define RUNTIME_ROOT "/run/user"
+#endif
+#ifndef AGENT_PATH
+#define AGENT_PATH "/usr/libexec/policykit-1-pantheon/io.elementary.desktop.agent-polkit"
+#endif
+#define AGENT_UNIT "io.elementary.desktop.agent-polkit.service"
 #define BUFFER_SIZE 4096
 
 /* Sends verb, user and, if given, input. Returns the length of the reply, which is NUL terminated, or -1. */
@@ -105,34 +122,60 @@ out:
     return result;
 }
 
+static int
+is_local_graphical (const char *session)
+{
+    char *type = NULL;
+    int local = sd_session_is_remote (session) == 0 && sd_session_get_type (session, &type) >= 0
+                && type != NULL && (strcmp (type, "wayland") == 0 || strcmp (type, "x11") == 0);
+
+    free (type);
+    return local;
+}
+
+/* Is it the Pantheon polkit agent, run by the user's service manager? */
+static int
+is_polkit_agent (pid_t pid, uid_t uid)
+{
+    char *unit = NULL;
+    uid_t owner;
+    char path[64];
+    struct stat running, installed;
+
+    int agent = sd_pid_get_user_unit (pid, &unit) >= 0 && strcmp (unit, AGENT_UNIT) == 0
+                && sd_pid_get_owner_uid (pid, &owner) >= 0 && owner == uid;
+    free (unit);
+
+    /* A user can give any program the unit's name */
+    snprintf (path, sizeof path, "/proc/%ld/exe", (long) pid);
+    return agent && stat (path, &running) == 0 && stat (AGENT_PATH, &installed) == 0
+           && running.st_dev == installed.st_dev && running.st_ino == installed.st_ino;
+}
+
 /* For local-only: is whoever asked for this authentication sitting at this computer? */
 static int
 caller_is_local (void)
 {
-    char path[64];
+    char path[sizeof RUNTIME_ROOT + 64];
     char *session = NULL;
-    char *type = NULL;
     int local = 0;
+    uid_t uid = getuid ();
+    /* The helper is run by whoever is asking */
+    pid_t caller = getppid ();
 
     /* The compositor marks the session while a remote desktop client is connected */
-    snprintf (path, sizeof path, "/run/user/%u/oculus-remote-client", (unsigned) getuid ());
+    snprintf (path, sizeof path, RUNTIME_ROOT "/%u/oculus-remote-client", (unsigned) uid);
     if (access (path, F_OK) == 0 || errno != ENOENT) {
         /* Not being able to tell is as good as a remote client: the password still works */
         return 0;
     }
 
-    /* The helper is run by the agent, which belongs to the session that is asking */
-    if (sd_pid_get_session (getppid (), &session) < 0) {
-        return 0;
-    }
-
-    if (sd_session_is_remote (session) == 0 && sd_session_get_type (session, &type) >= 0
-        && type != NULL && (strcmp (type, "wayland") == 0 || strcmp (type, "x11") == 0)) {
-        local = 1;
+    if (sd_pid_get_session (caller, &session) >= 0
+        || (is_polkit_agent (caller, uid) && sd_uid_get_display (uid, &session) >= 0)) {
+        local = is_local_graphical (session);
     }
 
     free (session);
-    free (type);
     return local;
 }
 

@@ -38,11 +38,14 @@ sign-in uses, and a lock screen that takes remote input (RDP) must use a PAM ser
 session line. The auth hook needs the SELinux label `xdm_unconfined_exec_t`.
 `greetd` and `pantheon-screenlock` PAM: `auth [success=ignore ignore=ignore default=die] pam_oculus_pin.so` before
 `system-auth`. `polkit-1` PAM: the same line with `local-only` (SSH callers and RDP sessions are refused; gala marks an
-RDP client with `$XDG_RUNTIME_DIR/oculus-remote-client`). `oculus-pin.socket` enabled by preset, and a SELinux rule for `greetd` to reach it.
+RDP client with `$XDG_RUNTIME_DIR/oculus-remote-client`). The Pantheon polkit agent is a user service with no logind
+session, so `local-only` accepts it, and only it, when its user's graphical session is local. `polkit-agent-helper.socket`
+must stay disabled: a helper it starts is refused. `oculus-pin.socket` enabled by preset, and a SELinux rule for `greetd` to reach it.
 
 ## Building
 
     meson setup build --prefix=/usr && ninja -C build
+    meson test -C build
     cd helper && cargo test
 
 `helper/` must use the same `oo7` version as the oo7 programs in the image.

@@ -31,3 +31,20 @@ test('unlock', executable(
     dependencies: [test_deps, meson.get_compiler('vala').find_library('posix')],
     build_by_default: false,
 ), env: test_env, depends: schemas)
+
+# The test includes the module's source, with its paths pointed into a temporary directory and with logind and
+# PAM replaced by the test's own. The socket calls are the real ones.
+wrapped = ['sd_pid_get_session', 'sd_pid_get_user_unit', 'sd_pid_get_owner_uid', 'sd_uid_get_display',
+           'sd_session_is_remote', 'sd_session_get_type']
+link_args = []
+foreach name : wrapped
+    link_args += '-Wl,--wrap=' + name
+endforeach
+
+test('pam', executable(
+    'test-pam',
+    'PamTest.c',
+    c_args: '-D_GNU_SOURCE',
+    link_args: link_args,
+    dependencies: [dependency('gio-2.0'), dependency('libsystemd'), meson.get_compiler('c').find_library('pam')]
+))
