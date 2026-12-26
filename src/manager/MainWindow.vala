@@ -134,6 +134,9 @@ public class Keyring.MainWindow : Gtk.ApplicationWindow {
         content.add_css_class ("view");
         content.append (header);
         content.append (overlay);
+        // Stained Glass lets the window be see-through, so what is under the header bar is painted
+        add_css_class ("glass");
+        overlay.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
 
         var paned = new Gtk.Paned (Gtk.Orientation.HORIZONTAL) {
             start_child = sidebar,
