@@ -1,6 +1,20 @@
 configuration = configuration_data()
 configuration.set('libexecdir', libexecdir)
 
+configure_file(
+    input: 'xyz.iinuwa.credentialsd.Credentials.service.in',
+    output: 'xyz.iinuwa.credentialsd.Credentials.service',
+    configuration: configuration,
+    install_dir: datadir / 'dbus-1' / 'services'
+)
+
+configure_file(
+    input: 'oculus-passkeys.service.in',
+    output: 'oculus-passkeys.service',
+    configuration: configuration,
+    install_dir: prefix / 'lib' / 'systemd' / 'user'
+)
+
 install_data('com.oculusdesktop.keyring.desktop', install_dir: datadir / 'applications')
 install_data('com.oculusdesktop.keyring.metainfo.xml', install_dir: datadir / 'metainfo')
 install_data('com.oculusdesktop.keyring.gschema.xml', install_dir: datadir / 'glib-2.0' / 'schemas')

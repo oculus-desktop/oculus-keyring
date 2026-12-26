@@ -1,189 +1,5 @@
 // The keyring window against a stand-in for the Secret Service on a private bus
 
-const string SECRETS = "/org/freedesktop/secrets";
-
-public struct FakeSecretValue {
-    public ObjectPath session;
-    public uint8[] parameters;
-    public uint8[] value;
-    public string content_type;
-}
-
-private void properties_changed (string path, string iface, string name, Variant value) {
-    var changed = new VariantBuilder (new VariantType ("a{sv}"));
-    changed.add ("{sv}", name, value);
-    try {
-        Bus.get_sync (BusType.SESSION).emit_signal (
-            null, path, "org.freedesktop.DBus.Properties", "PropertiesChanged",
-            new Variant ("(sa{sv}as)", iface, changed, null)
-        );
-    } catch (Error e) {
-        error ("%s", e.message);
-    }
-}
-
-[DBus (name = "org.freedesktop.Secret.Item")]
-public class FakeItem : Object {
-    public string label { owned get; construct; }
-    public bool locked { get; default = false; }
-    public uint64 created { get; default = 1; }
-    public uint64 modified { get; default = 1; }
-    public HashTable<string, string> attributes { owned get { return table; } }
-
-    [DBus (visible = false)]
-    public HashTable<string, string> table = new HashTable<string, string> (str_hash, str_equal);
-    [DBus (visible = false)]
-    public string secret = "";
-    [DBus (visible = false)]
-    public unowned FakeCollection collection;
-    [DBus (visible = false)]
-    public string path = "";
-
-    public FakeItem (string label) {
-        Object (label: label);
-    }
-
-    public void delete (out ObjectPath prompt) throws Error {
-        collection.remove (this);
-        prompt = new ObjectPath ("/");
-    }
-
-    public void get_secret (ObjectPath session, out FakeSecretValue value) throws Error {
-        value = FakeSecretValue () {
-            session = session, parameters = new uint8[0], value = secret.data, content_type = "text/plain"
-        };
-    }
-}
-
-[DBus (name = "org.freedesktop.Secret.Collection")]
-public class FakeCollection : Object {
-    public string label { owned get; construct; }
-    public bool locked { get; set; default = false; }
-    public uint64 created { get; default = 1; }
-    public uint64 modified { get; default = 1; }
-    public ObjectPath[] items {
-        owned get {
-            ObjectPath[] paths = {};
-            foreach (var item in list.data) {
-                paths += new ObjectPath (item.path);
-            }
-            return paths;
-        }
-    }
-
-    [DBus (visible = false)]
-    public GenericArray<FakeItem> list = new GenericArray<FakeItem> ();
-    [DBus (visible = false)]
-    public string path = "";
-    [DBus (visible = false)]
-    public uint deleted = 0;
-    private uint next = 0;
-
-    public FakeCollection (string name, string label) {
-        Object (label: label);
-        path = SECRETS + "/collection/" + name;
-    }
-
-    [DBus (visible = false)]
-    public FakeItem add (DBusConnection bus, string label, string secret, string[] attributes) throws IOError {
-        var item = new FakeItem (label);
-        item.secret = secret;
-        item.collection = this;
-        for (int i = 0; i + 1 < attributes.length; i += 2) {
-            item.table.insert (attributes[i], attributes[i + 1]);
-        }
-        item.path = "%s/i%u".printf (path, next++);
-        bus.register_object (item.path, item);
-        list.add (item);
-        return item;
-    }
-
-    [DBus (visible = false)]
-    public void remove (FakeItem gone) {
-        list.remove (gone);
-        deleted++;
-        properties_changed (path, "org.freedesktop.Secret.Collection", "Items", items);
-    }
-
-    [DBus (visible = false)]
-    public void set_lock (bool value) {
-        locked = value;
-        properties_changed (path, "org.freedesktop.Secret.Collection", "Locked", value);
-    }
-}
-
-[DBus (name = "org.freedesktop.Secret.Service")]
-public class FakeService : Object {
-    public ObjectPath[] collections {
-        owned get {
-            ObjectPath[] paths = {};
-            foreach (var collection in list.data) {
-                paths += new ObjectPath (collection.path);
-            }
-            return paths;
-        }
-    }
-
-    [DBus (visible = false)]
-    public GenericArray<FakeCollection> list = new GenericArray<FakeCollection> ();
-
-    public void open_session (string algorithm, Variant input, out Variant output, out ObjectPath result) throws Error {
-        if (algorithm != "plain") {
-            throw new DBusError.NOT_SUPPORTED ("Only plain sessions");
-        }
-        output = new Variant.string ("");
-        result = new ObjectPath (SECRETS + "/session/s0");
-    }
-
-    public void unlock (ObjectPath[] objects, out ObjectPath[] unlocked, out ObjectPath prompt) throws Error {
-        set_locks (objects, false);
-        unlocked = objects;
-        prompt = new ObjectPath ("/");
-    }
-
-    public void @lock (ObjectPath[] objects, out ObjectPath[] locked, out ObjectPath prompt) throws Error {
-        set_locks (objects, true);
-        locked = objects;
-        prompt = new ObjectPath ("/");
-    }
-
-    private void set_locks (ObjectPath[] objects, bool locked) {
-        foreach (var path in objects) {
-            foreach (var collection in list.data) {
-                if (collection.path == path) {
-                    collection.set_lock (locked);
-                }
-            }
-        }
-    }
-}
-
-[DBus (name = "org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface")]
-public class FakePasswords : Object {
-    [DBus (visible = false)]
-    public string changed = "";
-    [DBus (visible = false)]
-    public bool refuse = false;
-
-    public void change_with_prompt (ObjectPath collection, out ObjectPath prompt) throws Error {
-        if (refuse) {
-            throw new IOError.PERMISSION_DENIED ("Locked");
-        }
-        changed = collection;
-        prompt = new ObjectPath (SECRETS + "/prompt/p0");
-    }
-}
-
-[DBus (name = "org.freedesktop.Secret.Prompt")]
-public class FakePrompt : Object {
-    [DBus (visible = false)]
-    public uint shown = 0;
-
-    public void prompt (string window_id) throws Error {
-        shown++;
-    }
-}
-
 private FakeService service;
 private FakeCollection login;
 private FakeCollection work;
@@ -438,6 +254,42 @@ private void details_dialog_shows_the_secret () {
     close_window (window);
 }
 
+private void passkeys_are_not_shown_as_passwords () {
+    FakeItem item = null;
+    try {
+        item = login.add (
+            Bus.get_sync (BusType.SESSION), "Passkey for example.com (sam)", "{}",
+            { "xdg:schema", Passkeys.Passkey.SCHEMA, "rp-id", "example.com", "user-name", "sam",
+              "user-display-name", "Sam Jones", "created", "1800000000" }
+        );
+        properties_changed (login.path, "org.freedesktop.Secret.Collection", "Items", login.items);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    var window = new Keyring.MainWindow (app);
+    window.present ();
+    wait_for (() => item_labels (window).length == 3);
+    assert_true (has_text (window, "example.com"));
+    assert_true (has_text (window, "Passkey · sam"));
+
+    Keyring.ItemRow? row = null;
+    var rows = all (window, typeof (Keyring.ItemRow));
+    for (int i = 0; i < rows.length; i++) {
+        var each = (Keyring.ItemRow) rows[i];
+        if (Keyring.ItemRow.passkey_of (each.item) != null) {
+            row = each;
+        }
+    }
+    var dialog = new Keyring.ItemDialog (row.item);
+    // Nothing to reveal or copy
+    assert_cmpuint (all (dialog, typeof (Gtk.PasswordEntry)).length, EQ, 0);
+    assert_true (has_text (dialog, "Sam Jones"));
+    assert_true (has_text (dialog, "sam"));
+    dialog.destroy ();
+    close_window (window);
+    login.remove (item);
+}
+
 public static int main (string[] args) {
     // A config folder of this run's own, set before GLib first looks for it
     string config;
@@ -469,6 +321,7 @@ public static int main (string[] args) {
     Test.add_func ("/window/close-deletes", closing_removes_what_was_deleted);
     Test.add_func ("/window/change-password", other_keyring_password_can_be_changed);
     Test.add_func ("/dialog/secret", details_dialog_shows_the_secret);
+    Test.add_func ("/window/passkeys", passkeys_are_not_shown_as_passwords);
     var result = Test.run ();
     test_bus.stop ();
     DirUtils.remove (Path.build_filename (config, "credstore.encrypted"));

@@ -20,8 +20,9 @@ test_env = environment({
 
 test('manager', executable(
     'test-manager',
-    'ManagerTest.vala', 'Helpers.vala', src / 'manager' / 'MainWindow.vala', src / 'manager' / 'Rows.vala',
-    dependencies: [test_deps, dependency('libsecret-1')],
+    'ManagerTest.vala', 'Helpers.vala', 'FakeSecrets.vala',
+    src / 'manager' / 'MainWindow.vala', src / 'manager' / 'Rows.vala', src / 'passkeys' / 'Passkey.vala',
+    dependencies: [test_deps, secret_dep],
     build_by_default: false,
 ), env: test_env, depends: schemas)
 
@@ -48,3 +49,30 @@ test('pam', executable(
     link_args: link_args,
     dependencies: [dependency('gio-2.0'), dependency('libsystemd'), meson.get_compiler('c').find_library('pam')]
 ))
+
+test('passkeys', executable(
+    'test-passkeys',
+    'PasskeyTest.vala', 'DialogTest.vala', 'Helpers.vala', 'FakeSecrets.vala', passkey_sources,
+    dependencies: passkey_deps,
+    vala_args: passkey_vala_args,
+    build_by_default: false,
+), args: [passkeys_exe], env: test_env, depends: passkeys_exe)
+
+# The Rust programs in helper/, whose package build runs these too
+cargo = find_program('cargo', required: false)
+if cargo.found()
+    test(
+        'helper', cargo,
+        args: ['test', '--manifest-path', meson.project_source_root() / 'helper' / 'Cargo.toml'],
+        env: {'CARGO_TARGET_DIR': meson.project_build_root() / 'cargo'},
+        is_parallel: false,
+        timeout: 900,
+    )
+    test(
+        'webauthn', cargo,
+        args: ['test', '--manifest-path', meson.project_source_root() / 'webauthn' / 'Cargo.toml'],
+        env: {'CARGO_TARGET_DIR': meson.project_build_root() / 'cargo'},
+        is_parallel: false,
+        timeout: 900,
+    )
+endif

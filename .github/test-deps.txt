@@ -1,0 +1,14 @@
+# The tests of the Rust programs in helper/, against a software TPM
+cargo
+json-glib-devel
+libpsl-devel
+libxcrypt-devel
+llvm
+swtpm
+tpm2-tools
+openssl
+qrencode-devel
+dbus-devel
+systemd-devel
+publicsuffix-list
+gtk4-devel

@@ -1,0 +1,13 @@
+[Unit]
+Description=Passkeys held in the TPM
+
+[Socket]
+ListenStream=/run/oculus-passkey.sock
+# The service checks who is asking (socket credentials), and PolicyKit has the person confirm
+SocketMode=0666
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=4
+
+[Install]
+WantedBy=sockets.target

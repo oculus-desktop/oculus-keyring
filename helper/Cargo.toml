@@ -7,9 +7,11 @@ publish = false
 
 [dependencies]
 getrandom = "0.4"
+hmac = "0.13"
 libc = "0.2"
 # Must stay on the version of the oo7 programs in the image (packages/specs/oculus-rust-oo7).
 oo7 = { version = "=0.7.3", default-features = false, features = ["tokio", "native_crypto"] }
+sha2 = "0.11"
 tokio = { version = "1.52", features = ["macros", "rt"] }
 zeroize = "1"
 

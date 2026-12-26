@@ -1,0 +1,28 @@
+[package]
+name = "oculus-webauthn"
+version = "27.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# A C interface over libwebauthn, for the passkey service: security keys and phones
+
+[lib]
+name = "oculuswebauthn"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Ours in Fedora: packages/specs/oculus-rust-libwebauthn
+libwebauthn = "=0.11.0"
+futures = "0.3"
+serde_json = "1"
+tokio = { version = "1.45", features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+# For a key made of software
+libwebauthn = { version = "=0.11.0", features = ["virt"] }
+serde_cbor_2 = "0.13"
+p256 = { version = "0.13", features = ["ecdh"] }
+aes = "0.8"
+cbc = "0.1"
+sha2 = "0.10"

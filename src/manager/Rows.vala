@@ -60,8 +60,14 @@ public class Keyring.ItemRow : Gtk.ListBoxRow {
                 details += value;
             }
         }
+        var title = item.get_label ();
         var description = string.joinv (" · ", details);
-        search_text = (item.get_label () + " " + description).casefold ();
+        var passkey = passkey_of (item);
+        if (passkey != null) {
+            title = passkey.site;
+            description = passkey.user_name == "" ? _("Passkey") : _("Passkey · %s").printf (passkey.user_name);
+        }
+        search_text = (title + " " + description).casefold ();
 
         var delete_button = new Gtk.Button.from_icon_name ("edit-delete-symbolic") {
             tooltip_text = _("Delete"),
@@ -71,7 +77,7 @@ public class Keyring.ItemRow : Gtk.ListBoxRow {
         delete_button.clicked.connect (() => delete_requested (item));
 
         var list_item = new Granite.ListItem () {
-            text = item.get_label (),
+            text = title,
             description = description,
             hexpand = true
         };
@@ -80,6 +86,15 @@ public class Keyring.ItemRow : Gtk.ListBoxRow {
         box.append (list_item);
         box.append (delete_button);
         child = box;
+    }
+
+    // Null for a saved password
+    public static Passkeys.Passkey? passkey_of (Secret.Item item) {
+        var attributes = item.get_attributes ();
+        if (attributes.lookup ("xdg:schema") != Passkeys.Passkey.SCHEMA) {
+            return null;
+        }
+        return Passkeys.Passkey.from_attributes (attributes);
     }
 
     public bool matches (string query) {
@@ -98,9 +113,49 @@ public class Keyring.ItemDialog : Granite.Dialog {
 
     construct {
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6) { margin_start = 12, margin_end = 12 };
-        var heading = new Granite.HeaderLabel (item.get_label ()) { size = Granite.HeaderLabel.Size.H3 };
+        var passkey = ItemRow.passkey_of (item);
+        var heading = new Granite.HeaderLabel (passkey != null ? passkey.site : item.get_label ()) {
+            size = Granite.HeaderLabel.Size.H3
+        };
         box.append (heading);
+        if (passkey != null) {
+            describe_passkey (box, passkey);
+        } else {
+            describe_password (box);
+        }
+        get_content_area ().append (box);
 
+        add_button (_("Delete"), Gtk.ResponseType.REJECT).add_css_class (Granite.CssClass.DESTRUCTIVE);
+        var close_button = add_button (_("Close"), Gtk.ResponseType.CLOSE);
+        response.connect ((id) => {
+            if (id == Gtk.ResponseType.REJECT) {
+                delete_requested ();
+            }
+            destroy ();
+        });
+        close_button.grab_focus ();
+    }
+
+    private static void add_detail (Gtk.Box box, string name, string value) {
+        box.append (new Granite.HeaderLabel (name));
+        box.append (new Gtk.Label (value) { selectable = true, xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR });
+    }
+
+    // A passkey has nothing to show or copy: its key never leaves the security chip
+    private void describe_passkey (Gtk.Box box, Passkeys.Passkey passkey) {
+        add_detail (box, _("User name"), passkey.user_name);
+        if (passkey.user_display_name != "" && passkey.user_display_name != passkey.user_name) {
+            add_detail (box, _("Name"), passkey.user_display_name);
+        }
+        var created = new DateTime.from_unix_local (passkey.created);
+        add_detail (box, _("Created"), created.format (Granite.DateTime.get_default_date_format (false, true, true)));
+        box.append (new Gtk.Label (
+            _("This passkey works only on this computer. If you delete it, you need another way to sign in to %s.")
+                .printf (passkey.site)
+        ) { xalign = 0, wrap = true, max_width_chars = 40, margin_top = 6 });
+    }
+
+    private void describe_password (Gtk.Box box) {
         var password = new Gtk.PasswordEntry () { show_peek_icon = true, editable = false };
         var copy = new Gtk.Button.from_icon_name ("edit-copy-symbolic") { tooltip_text = _("Copy password") };
         var password_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
@@ -115,24 +170,11 @@ public class Keyring.ItemDialog : Granite.Dialog {
             if (key.has_prefix ("xdg:")) {
                 return;
             }
-            box.append (new Granite.HeaderLabel (key.substring (0, 1).up () + key.substring (1)));
-            box.append (new Gtk.Label (value) { selectable = true, xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR });
-        });
-
-        get_content_area ().append (box);
-
-        add_button (_("Delete"), Gtk.ResponseType.REJECT).add_css_class (Granite.CssClass.DESTRUCTIVE);
-        var close_button = add_button (_("Close"), Gtk.ResponseType.CLOSE);
-        response.connect ((id) => {
-            if (id == Gtk.ResponseType.REJECT) {
-                delete_requested ();
-            }
-            destroy ();
+            add_detail (box, key.substring (0, 1).up () + key.substring (1), value);
         });
 
         copy.clicked.connect (() => get_clipboard ().set_text (password.text));
         load_secret.begin (password, copy);
-        close_button.grab_focus ();
     }
 
     private async void load_secret (Gtk.PasswordEntry entry, Gtk.Button copy) {

@@ -49,3 +49,15 @@ must stay disabled: a helper it starts is refused. `oculus-pin.socket` enabled b
     cd helper && cargo test
 
 `helper/` must use the same `oo7` version as the oo7 programs in the image.
+
+## Passkeys
+
+`oculus-passkeys` (`src/passkeys/`) is what xdg-desktop-portal calls for its Credential portal, so it answers to the name
+the portal has built in, `xyz.iinuwa.credentialsd.Credentials`. It takes calls from the portal only, and only for
+browsers (Oculus Web). Passkeys held on this computer are items in the login keyring; their keys are in the TPM, and
+`/usr/libexec/oculus-passkey` (`helper/src/passkey.rs`, root) signs with them only after the person has confirmed with
+their password or PIN. They work on this computer only: there is no backup or sync.
+
+A site's passkey can also live on a security key or a phone. `webauthn/` is a small C interface over
+[libwebauthn](https://github.com/linux-credentials/libwebauthn) for those; its tests use a security key made of software.
+The dialogs that lead through all three are in `src/passkeys/Dialog.vala` and `Flow.vala`.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Oculus Desktop</vendor>
+  <vendor_url>https://github.com/oculus-desktop/oculus-keyring</vendor_url>
+  <icon_name>dialog-password</icon_name>
+
+  <!-- auth_self, never kept: each passkey use is the person confirming it is them -->
+  <action id="com.oculusdesktop.passkey.create">
+    <description>Create a passkey</description>
+    <message>Confirm it’s you to create a passkey for $(site)</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_self</allow_active></defaults>
+  </action>
+  <action id="com.oculusdesktop.passkey.use">
+    <description>Sign in with a passkey</description>
+    <message>Confirm it’s you to sign in to $(site)</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_self</allow_active></defaults>
+  </action>
+</policyconfig>

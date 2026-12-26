@@ -16,6 +16,52 @@ datadir = prefix / get_option('datadir')
 glib_dep = dependency('glib-2.0', version: '>=2.74')
 gtk_dep = dependency('gtk4', version: '>=4.10')
 granite_dep = dependency('granite-9', version: '>=9.0.0')
+secret_dep = dependency('libsecret-1')
+
+# The passkey service: what xdg-desktop-portal calls for its Credential portal
+webauthn = custom_target(
+    'oculuswebauthn',
+    input: files('webauthn/Cargo.toml'),
+    output: 'liboculuswebauthn.so',
+    command: [
+        find_program('webauthn/build.sh'), meson.project_source_root() / 'webauthn', meson.project_build_root() / 'cargo',
+        get_option('cargo_profile'), '@OUTPUT@',
+    ],
+    # Cargo knows when there is nothing to do
+    build_always_stale: true,
+    console: true,
+    install: true,
+    install_dir: get_option('libdir')
+)
+webauthn_dep = declare_dependency(link_with: webauthn, include_directories: include_directories('webauthn'))
+
+passkey_deps = [
+    glib_dep, dependency('gio-unix-2.0'), secret_dep, dependency('json-glib-1.0'), dependency('libpsl'),
+    gtk_dep, dependency('gtk4-wayland'), granite_dep, webauthn_dep, dependency('libqrencode'),
+    meson.get_compiler('vala').find_library('libqrencode', dirs: meson.project_source_root() / 'vapi', required: false),
+    meson.get_compiler('vala').find_library('oculus-webauthn', dirs: meson.project_source_root() / 'vapi', required: false),
+    meson.get_compiler('vala').find_library('psl', dirs: meson.project_source_root() / 'vapi', required: false),
+]
+passkey_vala_args = [
+    '--vapidir', meson.project_source_root() / 'vapi',
+    '--pkg', 'libpsl', '--pkg', 'libqrencode', '--pkg', 'oculus-webauthn', '--pkg', 'gtk4-wayland',
+]
+passkey_sources = files(
+    'src/passkeys/Authenticator.vala',
+    'src/passkeys/Cbor.vala',
+    'src/passkeys/Dialog.vala',
+    'src/passkeys/Encoding.vala',
+    'src/passkeys/Errors.vala',
+    'src/passkeys/External.vala',
+    'src/passkeys/Flow.vala',
+    'src/passkeys/Helper.vala',
+    'src/passkeys/Options.vala',
+    'src/passkeys/Origin.vala',
+    'src/passkeys/Passkey.vala',
+    'src/passkeys/QrCode.vala',
+    'src/passkeys/Service.vala',
+    'src/passkeys/Store.vala',
+)
 
 # The PAM helper in helper/ is Rust and is built with cargo (see the spec in oculus-desktop/packages)
 
@@ -24,7 +70,8 @@ executable(
     'src/manager/Application.vala',
     'src/manager/MainWindow.vala',
     'src/manager/Rows.vala',
-    dependencies: [glib_dep, gtk_dep, granite_dep, dependency('libsecret-1')],
+    'src/passkeys/Passkey.vala',
+    dependencies: [glib_dep, gtk_dep, granite_dep, secret_dep],
     install: true
 )
 
@@ -33,6 +80,16 @@ executable(
     'src/unlock/Unlock.vala',
     'src/unlock/Main.vala',
     dependencies: [glib_dep, gtk_dep, granite_dep, dependency('gio-unix-2.0'), meson.get_compiler('vala').find_library('posix')],
+    install: true,
+    install_dir: libexecdir
+)
+
+passkeys_exe = executable(
+    'oculus-passkeys',
+    passkey_sources,
+    'src/passkeys/Main.vala',
+    dependencies: passkey_deps,
+    vala_args: passkey_vala_args,
     install: true,
     install_dir: libexecdir
 )
@@ -52,6 +109,9 @@ shared_module(
 
 systemd_unit_dir = prefix / 'lib' / 'systemd' / 'system'
 install_data('data/oculus-pin.socket', 'data/oculus-pin@.service', install_dir: systemd_unit_dir)
+# The root TPM helper behind passkeys, helper/src/passkey.rs
+install_data('data/oculus-passkey.socket', 'data/oculus-passkey@.service', install_dir: systemd_unit_dir)
+install_data('data/com.oculusdesktop.passkey.policy', install_dir: datadir / 'polkit-1' / 'actions')
 
 subdir('data')
 subdir('tests')

@@ -1,0 +1,1 @@
+option('cargo_profile', type: 'string', value: 'release', description: 'Cargo profile of the webauthn library')

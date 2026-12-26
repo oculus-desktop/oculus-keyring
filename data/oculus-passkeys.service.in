@@ -1,0 +1,7 @@
+[Unit]
+Description=Passkeys for the desktop's Credential portal
+
+[Service]
+Type=dbus
+BusName=xyz.iinuwa.credentialsd.Credentials
+ExecStart=@libexecdir@/oculus-passkeys

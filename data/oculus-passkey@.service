@@ -1,0 +1,20 @@
+[Unit]
+Description=Passkey request
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/oculus-passkey
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+StateDirectory=oculus-passkeys
+StateDirectoryMode=0700
+RuntimeDirectory=oculus-passkey/%i
+RuntimeDirectoryMode=0700
+# The person has this long to answer the prompt
+RuntimeMaxSec=180
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateNetwork=yes

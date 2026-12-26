@@ -1,6 +1,9 @@
 //! Operations on the files behind the user's `login` keyring. Everything here runs with the user's own uid and works on
 //! explicit paths, so it can be tested on temporary directories.
 
+pub mod passkey;
+pub mod tpm;
+
 use std::{
     fs,
     io::{self, Write},

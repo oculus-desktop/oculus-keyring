@@ -31,6 +31,7 @@ use std::{
     process::{Command, ExitCode, Stdio},
 };
 
+use oculus_keyring::tpm::{Tpm, write_private};
 use zeroize::Zeroizing;
 
 const STATE_DIR: &str = "/var/lib/oculus-pin";
@@ -205,15 +206,6 @@ impl Store {
     }
 }
 
-fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
-    let temporary = path.with_extension("new");
-    let _ = fs::remove_file(&temporary);
-    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary)?;
-    file.write_all(contents)?;
-    file.sync_all()?;
-    fs::rename(temporary, path)
-}
-
 enum Unsealed {
     Secret(Secret),
     WrongPin,
@@ -222,63 +214,21 @@ enum Unsealed {
     Unusable,
 }
 
-/// The TPM, through tpm2-tools. Secrets go through pipes, apart from the PIN at enrolment, which passes through a file in
-/// the private runtime directory. Sessions are salted and encrypt their parameters, so neither the PIN nor the password
-/// crosses the TPM bus in the clear.
-struct Tpm {
-    work: PathBuf,
+/// PIN keys: RSA, so that a new password can be encrypted to one without the PIN. Secrets go through pipes, apart from
+/// the PIN at enrolment, which passes through a file in the private runtime directory.
+struct PinKeys(Tpm);
+
+impl std::ops::Deref for PinKeys {
+    type Target = Tpm;
+
+    fn deref(&self) -> &Tpm {
+        &self.0
+    }
 }
 
-impl Tpm {
-    fn available() -> bool {
-        Command::new("/usr/bin/systemd-analyze")
-            .args(["has-tpm2", "--quiet"])
-            .status()
-            .is_ok_and(|status| status.success())
-    }
-
+impl PinKeys {
     fn new() -> Result<Self> {
-        let base = std::env::var_os("RUNTIME_DIRECTORY").map(PathBuf::from).ok_or("no runtime directory")?;
-        let work = base.join("tpm");
-        let _ = fs::remove_dir_all(&work);
-        fs::DirBuilder::new().mode(0o700).create(&work)?;
-        let tpm = Self { work };
-        // The same key every time, from the owner hierarchy's seed: nothing to store.
-        // `noda`: otherwise a locked out TPM refuses to use this key at all, and nothing could tell why
-        let attributes = "restricted|decrypt|fixedtpm|fixedparent|sensitivedataorigin|userwithauth|noda";
-        let arguments = ["-C", "o", "-g", "sha256", "-G", "ecc256", "-a", attributes, "-c", "primary.ctx"];
-        tpm.run("createprimary", &arguments, b"")?;
-        Ok(tpm)
-    }
-
-    fn command(&self, tool: &str, arguments: &[&str]) -> Command {
-        let mut command = Command::new(format!("/usr/bin/tpm2_{tool}"));
-        command.args(arguments).current_dir(&self.work).env("TPM2TOOLS_TCTI", "device:/dev/tpmrm0");
-        command
-    }
-
-    fn output(&self, tool: &str, arguments: &[&str], input: &[u8]) -> Result<std::process::Output> {
-        let mut child = self
-            .command(tool, arguments)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        child.stdin.take().ok_or("no pipe")?.write_all(input)?;
-        Ok(child.wait_with_output()?)
-    }
-
-    fn run(&self, tool: &str, arguments: &[&str], input: &[u8]) -> Result<()> {
-        let output = self.output(tool, arguments, input)?;
-        if !output.status.success() {
-            return Err(format!("tpm2_{tool}: {}", String::from_utf8_lossy(&output.stderr).trim()).into());
-        }
-        Ok(())
-    }
-
-    fn session(&self) -> Result<()> {
-        self.run("startauthsession", &["--hmac-session", "-c", "primary.ctx", "-S", "session.ctx"], b"")?;
-        self.run("sessionconfig", &["session.ctx", "--enable-decrypt", "--enable-encrypt"], b"")
+        Ok(Self(Tpm::new(&Tpm::runtime_directory()?)?))
     }
 
     /// Makes a key that the PIN authorises, in `store`. Without `noda`, wrong PINs count towards the TPM's lockout.
@@ -355,12 +305,6 @@ fn classify(error: &str) -> Option<Unsealed> {
     }
 }
 
-impl Drop for Tpm {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.work);
-    }
-}
-
 fn reply(status: &str) -> Secret {
     Zeroizing::new(status.as_bytes().to_vec())
 }
@@ -383,7 +327,7 @@ fn enroll(user: &str, password: &[u8], pin: &[u8]) -> Result<Secret> {
     let _lock = store.lock()?;
     store.remove()?;
     fs::DirBuilder::new().mode(0o700).create(&store.0)?;
-    let done = Tpm::new()
+    let done = PinKeys::new()
         .and_then(|tpm| tpm.create_key(pin, &store))
         .and_then(|()| store.set_password(&account, password));
     if let Err(error) = done {
@@ -498,7 +442,7 @@ fn handle(request: &[u8], peer: u32) -> Result<Secret> {
         (b"unlock", [input]) => {
             let store = Store::new(user)?;
             let _lock = store.lock()?;
-            unlock(&account, &store, input, |store, pin| Tpm::new()?.decrypt(pin, store))
+            unlock(&account, &store, input, |store, pin| PinKeys::new()?.decrypt(pin, store))
         }
         _ => Err("unknown request".into()),
     }
