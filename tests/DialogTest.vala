@@ -223,9 +223,8 @@ private void a_phone_is_followed () {
     assert_false (one.key.create);
 
     one.key.event ("qr", "FIDO:/13086400838107303667332719012595115747821895775708323189557153075146383351399743589971313508078026948312026786722471666005727649643501784024544726574771401798171307406596245");
-    wait_for (() => all (one.dialog, typeof (Gtk.Picture)).length == 1);
-    var picture = (Gtk.Picture) all (one.dialog, typeof (Gtk.Picture))[0];
-    var texture = (Gdk.Texture) picture.paintable;
+    wait_for (() => code_of (one.dialog) != null);
+    var texture = code_of (one.dialog);
     assert_cmpint (texture.width, EQ, texture.height);
     assert_cmpint (texture.width, CompareOperator.GT, 100);
     one.key.event ("connected", "");
@@ -239,6 +238,18 @@ private void a_phone_is_followed () {
     shows (one, "Continuing…");
     one.key.succeed ();
     asked.succeeds ();
+}
+
+// The QR code, among the dialog's icons
+private Gdk.Texture? code_of (Gtk.Widget dialog) {
+    var images = all (dialog, typeof (Gtk.Image));
+    for (var i = 0; i < images.length; i++) {
+        var texture = ((Gtk.Image) images[i]).paintable as Gdk.Texture;
+        if (texture != null) {
+            return texture;
+        }
+    }
+    return null;
 }
 
 private void an_unreadable_account_list_is_survived () {

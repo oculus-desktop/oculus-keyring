@@ -540,3 +540,27 @@ fn works_from_c() {
         oculus_webauthn_free(ceremony);
     }
 }
+
+#[test]
+fn keeps_the_qr_code_up_until_a_phone_is_found() {
+    use crate::ceremony::phone_ux;
+    use libwebauthn::{
+        transport::hybrid::channel::{HybridUxUpdate, PxpUpdate},
+        UvUpdate,
+    };
+
+    let (sink, events) = sink();
+    let answers = Answers::default();
+    let mut connected = false;
+    let mut told = |update| {
+        phone_ux(update, &mut connected, &sink, &answers);
+        events.try_iter().map(|(kind, _)| kind).collect::<Vec<_>>()
+    };
+
+    // Said as soon as the QR code is shown, before anyone scanned it
+    assert!(told(HybridUxUpdate::PxpUpdate(PxpUpdate::ProximityCheck)).is_empty());
+    assert_eq!(told(HybridUxUpdate::PxpUpdate(PxpUpdate::Connecting)), ["connected"]);
+    assert!(told(HybridUxUpdate::PxpUpdate(PxpUpdate::Authenticating)).is_empty());
+    assert!(told(HybridUxUpdate::PxpUpdate(PxpUpdate::Connected)).is_empty());
+    assert_eq!(told(HybridUxUpdate::UvUpdate(UvUpdate::PresenceRequired)), ["touch"]);
+}

@@ -6,7 +6,7 @@
 // The QR code a phone scans: always dark on light, with its quiet zone, whatever the theme
 namespace Passkeys.QrCode {
     private const int QUIET = 4;
-    private const int SCALE = 4;
+    private const int SCALE = 5;
 
     public Gdk.Texture? texture (string text) {
         var code = Qr.Code.encode (text, 0, Qr.Level.M, Qr.Mode.BYTES, 1);

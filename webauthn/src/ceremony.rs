@@ -11,7 +11,10 @@ use libwebauthn::{
     proto::CtapError,
     transport::{
         hid::{device::HidDevice, list_devices},
-        hybrid::qr_code_device::{PxpQrCodeDevice, PxpTransports, QrCodeOperationHint},
+        hybrid::{
+            channel::{HybridUxUpdate, PxpUpdate},
+            qr_code_device::{PxpQrCodeDevice, PxpTransports, QrCodeOperationHint},
+        },
         Channel, ChannelSettings, Device,
     },
     webauthn::{error::WebAuthnError, WebAuthn},
@@ -258,6 +261,21 @@ pub(crate) async fn run(keys: &Keys, request: &Request, sink: &Sink, answers: &A
     tokio::time::timeout(PATIENCE, ceremony).await.unwrap_or(Err("timeout"))
 }
 
+/// Passes on what a phone reports. It is "connected", and the QR code can go, only once the phone has been
+/// found: the library says it is waiting for the scan as soon as it starts.
+pub(crate) fn phone_ux(update: HybridUxUpdate, connected: &mut bool, sink: &Sink, answers: &Answers) {
+    match update {
+        HybridUxUpdate::PxpUpdate(PxpUpdate::Connecting | PxpUpdate::Authenticating | PxpUpdate::Connected) => {
+            if !*connected {
+                *connected = true;
+                sink.emit("connected", "");
+            }
+        }
+        HybridUxUpdate::PxpUpdate(PxpUpdate::ProximityCheck | PxpUpdate::Error(_)) => {}
+        HybridUxUpdate::UvUpdate(update) => ux(update, sink, answers),
+    }
+}
+
 /// A phone, found by the QR code it scans and by Bluetooth.
 async fn phone(request: &Prepared, sink: &Sink, answers: &Answers) -> Result<String, &'static str> {
     if !libwebauthn::transport::ble::is_available().await {
@@ -274,16 +292,9 @@ async fn phone(request: &Prepared, sink: &Sink, answers: &Answers) -> Result<Str
     tokio::select! {
         result = over(&mut channel, request, sink, answers) => result,
         _ = async {
-            use libwebauthn::transport::hybrid::channel::HybridUxUpdate;
             let mut connected = false;
             while let Ok(update) = updates.recv().await {
-                if !connected {
-                    connected = true;
-                    sink.emit("connected", "");
-                }
-                if let HybridUxUpdate::UvUpdate(update) = update {
-                    ux(update, sink, answers);
-                }
+                phone_ux(update, &mut connected, sink, answers);
             }
             std::future::pending::<()>().await
         } => Err("failed"),

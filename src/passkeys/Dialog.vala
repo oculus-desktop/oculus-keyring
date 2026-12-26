@@ -23,6 +23,8 @@ public class Passkeys.Dialog : Granite.MessageDialog {
     public signal void dismissed ();
 
     private const int MINIMUM_PIN = 4;
+    // The list of places and the QR code's sheet: they end where the buttons do
+    private const int WIDTH = 360;
 
     private string parent_window;
     private Gtk.Box content;
@@ -39,6 +41,15 @@ public class Passkeys.Dialog : Granite.MessageDialog {
             buttons: Gtk.ButtonsType.NONE
         );
         this.parent_window = parent_window;
+    }
+
+    static construct {
+        var display = Gdk.Display.get_default ();
+        if (display != null) {
+            var css = new Gtk.CssProvider ();
+            css.load_from_string (".qr-sheet { background: white; }");
+            Gtk.StyleContext.add_provider_for_display (display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+        }
     }
 
     construct {
@@ -95,7 +106,7 @@ public class Passkeys.Dialog : Granite.MessageDialog {
             selection_mode = Gtk.SelectionMode.NONE,
             show_separators = true,
             overflow = Gtk.Overflow.HIDDEN,
-            width_request = 360,
+            width_request = WIDTH,
             margin_top = 6
         };
         list.add_css_class ("rich-list");
@@ -194,13 +205,21 @@ public class Passkeys.Dialog : Granite.MessageDialog {
         step (primary, secondary);
         var texture = QrCode.texture (data);
         if (texture != null) {
-            content.append (new Gtk.Picture.for_paintable (texture) {
-                width_request = 240,
-                height_request = 240,
-                halign = Gtk.Align.CENTER,
-                can_shrink = true,
-                alternative_text = _("QR code for your phone to scan")
-            });
+            // A white sheet from the text's edge to the buttons', with the code in its middle
+            var sheet = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
+                width_request = WIDTH,
+                margin_top = 6
+            };
+            sheet.add_css_class (Granite.CssClass.CARD);
+            sheet.add_css_class ("qr-sheet");
+            // At its own size, so that the modules stay sharp
+            var code = new Gtk.Image.from_paintable (texture) {
+                pixel_size = texture.width,
+                halign = Gtk.Align.CENTER
+            };
+            code.update_property (Gtk.AccessibleProperty.LABEL, _("QR code for your phone to scan"), -1);
+            sheet.append (code);
+            content.append (sheet);
         }
         show_up ();
         cancel_button.grab_focus ();
