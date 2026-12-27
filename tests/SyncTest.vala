@@ -212,9 +212,10 @@ private void a_failure_is_told () {
     Test.expect_message (null, LogLevelFlags.LEVEL_WARNING, "*Could not turn on syncing*");
     var result = finish ((done) => left.consider.begin ("wayland:handle", left.give_up, done));
     try {
-        assert_false (left.consider.end (result));
+        left.consider.end (result);
+        assert_not_reached ();
     } catch (Error e) {
-        error ("%s", e.message);
+        assert_true (e is IOError.CANCELLED);
     }
     Test.assert_expected_messages ();
     assert_cmpuint (left.failures, EQ, 1);
