@@ -98,6 +98,8 @@ private class ScriptedSync : Passkeys.CloudSync {
 
     public override Passkeys.OfferDialog create_dialog (string parent_window) throws Error {
         var dialog = base.create_dialog (parent_window);
+        assert_cmpstr (dialog.secondary_label.get_text (), EQ,
+                       "Mauborgne Cloud Backup & Sync keeps your passkeys and saved passwords with you:");
         offers++;
         Idle.add (() => {
             dialog.response (reply);

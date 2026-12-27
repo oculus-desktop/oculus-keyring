@@ -16,7 +16,9 @@ public class Passkeys.OfferDialog : Granite.MessageDialog {
     public OfferDialog (string parent_window) {
         Object (
             primary_text: _("Back Up and Sync with Mauborgne?"),
-            secondary_text: _("Mauborgne Cloud Backup & Sync keeps your passkeys and saved passwords with you:"),
+            // The secondary text is read as markup, which the product name's "&" is not
+            secondary_text: Markup.escape_text (
+                _("Mauborgne Cloud Backup & Sync keeps your passkeys and saved passwords with you:")),
             image_icon: new ThemedIcon ("com.oculusdesktop.keyring.mauborgne"),
             buttons: Gtk.ButtonsType.NONE
         );
