@@ -3,6 +3,7 @@
 
 pub mod passkey;
 pub mod tpm;
+pub mod vault;
 
 use std::{
     fs,

@@ -1,4 +1,7 @@
 #!/bin/sh
-# PAM auth hook. A separate file so that SELinux can give it a label greetd runs unconfined (xdm_unconfined_exec_t);
-# the session hook must use the helper itself, which keeps the normal label.
-exec /usr/libexec/oculus-keyring auth
+# PAM auth and session hook. A separate file so that SELinux can give it a label greetd runs unconfined
+# (xdm_unconfined_exec_t); skip-pam-oo7 must use the helper itself, which keeps the normal label.
+case "$PAM_TYPE" in
+    open_session|close_session) exec /usr/libexec/oculus-keyring session ;;
+    *) exec /usr/libexec/oculus-keyring auth ;;
+esac

@@ -2,6 +2,8 @@
 //!
 //! * `auth`: PAM auth hook (`pam_exec expose_authtok`), the login password on stdin. Moves the login keyring to a
 //!   TPM-sealed key, or notices that the password no longer opens it. Never makes a login fail.
+//! * `session`: PAM session hook, for the apps' vaults: a password typed at sign-in counts once the session opens,
+//!   until it closes.
 //! * `skip-pam-oo7`: PAM session hook. Succeeds when oo7-daemon must get the TPM key instead of the password.
 //! * `change`: run by System Settings after a password change, "old\0new" on stdin.
 //! * `hold`: internal. Keeps the new secret for a few minutes for the "enter your old password" dialog.
@@ -20,7 +22,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use oculus_keyring::*;
+use oculus_keyring::{vault, *};
 use zeroize::Zeroizing;
 
 const RUN_DIR: &str = "/run/oculus-keyring";
@@ -135,6 +137,10 @@ async fn auth() -> Result<()> {
     let mut password = read_stdin()?;
     while password.last() == Some(&0) {
         password.pop();
+    }
+    // Before anything that may end here. A fingerprint or automatic sign-in types no password.
+    if let Err(error) = vault::signing_in(Path::new(vault::DIR), user.uid, !password.is_empty()) {
+        eprintln!("oculus-keyring: cannot note the sign-in: {error}");
     }
     if password.is_empty() {
         return Ok(());
@@ -379,6 +385,17 @@ fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
     Ok(credentials.uid)
 }
 
+fn session() -> Result<()> {
+    let user = account(&std::env::var("PAM_USER")?)?;
+    let dir = Path::new(vault::DIR);
+    match std::env::var("PAM_TYPE")?.as_str() {
+        "open_session" => vault::session_opened(dir, user.uid)?,
+        "close_session" => vault::session_closed(dir, user.uid)?,
+        _ => {}
+    }
+    Ok(())
+}
+
 fn skip_pam_oo7() -> Result<bool> {
     let user = account(&std::env::var("PAM_USER")?)?;
     let path = run_dir(user.uid).join("state");
@@ -417,10 +434,11 @@ async fn main() -> ExitCode {
         Some("auth") => auth().await,
         Some("hold") => hold(&args[1..]).await,
         Some("change") => change().await,
+        Some("session") => session(),
         Some("skip-pam-oo7") => {
             return if skip_pam_oo7().unwrap_or(false) { ExitCode::SUCCESS } else { ExitCode::FAILURE };
         }
-        _ => Err("usage: oculus-keyring auth|skip-pam-oo7|change".into()),
+        _ => Err("usage: oculus-keyring auth|session|skip-pam-oo7|change".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

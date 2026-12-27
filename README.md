@@ -17,6 +17,12 @@ The keyring file cannot be password-guessed on another machine. The user's own p
 unseal the key. Clearing the TPM, reinstalling, or moving the home folder to another computer loses access to the saved
 passwords (the files are kept). Keyrings other than `login` stay password-based.
 
+## Apps' vaults
+
+Signing in with a password or PIN also opens the vaults oculus-app-services keeps for apps (`KeepSecrets=yes`), until
+sign-out. The sign-in hook notes that a password was typed, and the session hook, which runs only after a successful
+sign-in, leaves `/run/oculus-vault/<uid>`. Fingerprint and automatic sign-ins leave nothing, so the app asks.
+
 ## PIN sign-in
 
 With a TPM, a PIN of 4 to 12 digits can stand in for the password. The PIN authorises a decryption key inside the TPM,
