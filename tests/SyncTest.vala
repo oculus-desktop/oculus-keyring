@@ -9,6 +9,13 @@ public struct FakePasskey {
     public string username;
 }
 
+[DBus (name = "io.github.jhaygood86.mauborgne.Credentials1.Error")]
+public errordomain FakeRefusal {
+    EXISTS,
+    DENIED,
+    NOT_SUPPORTED
+}
+
 [DBus (name = "io.github.jhaygood86.mauborgne.Credentials1")]
 public class FakeMauborgne : Object {
     [DBus (visible = false)]
@@ -25,6 +32,9 @@ public class FakeMauborgne : Object {
     public FakePasskey[] passkeys = {};
     [DBus (visible = false)]
     public string last_request = "";
+    // The error that making a passkey fails with
+    [DBus (visible = false)]
+    public FakeRefusal? refusal = null;
 
     public string[] request_access (string[] rights) throws Error {
         calls.add ("access " + string.joinv (",", rights));
@@ -58,6 +68,9 @@ public class FakeMauborgne : Object {
 
     public string create_credential (string origin, string request_json, uint8[] client_data_hash) throws Error {
         calls.add ("create");
+        if (refusal != null) {
+            throw refusal;
+        }
         return "{\"id\":\"made\"}";
     }
 }
@@ -143,7 +156,7 @@ private void enabling_installs_and_sets_up () {
     assert_true (sync.enabled);
     assert_cmpstr (software.calls[0], EQ, "io.github.jhaygood86.mauborgne wayland:handle");
     // The status is asked first, so that Mauborgne leaves the offer to this
-    assert_cmpstr (joined (mauborgne.calls), EQ, "status;access passkeys;setup");
+    assert_cmpstr (joined (mauborgne.calls), EQ, "status;setup;access passkeys");
     assert_true (considered (sync));
     assert_cmpuint (sync.offers, EQ, 1);
 }
@@ -200,6 +213,23 @@ private void synced_passkeys_are_offered_first () {
     used.succeeds ();
     assert_cmpstr (used.response, EQ, "{\"id\":\"synced\"}");
     assert_true (mauborgne.last_request.contains ("c3luY2Vk"));
+}
+
+private void a_refusal_is_named_for_the_page () {
+    settings.set_boolean ("mauborgne-sync", true);
+    FakeRefusal[] refusals = { new FakeRefusal.EXISTS ("no"), new FakeRefusal.DENIED ("no"),
+                               new FakeRefusal.NOT_SUPPORTED ("no") };
+    string[] names = { "InvalidStateError", "NotAllowedError", "NotSupportedError" };
+    for (int i = 0; i < refusals.length; i++) {
+        mauborgne.refusal = refusals[i];
+        var one = flow ();
+        one.sync = new ScriptedSync (bus, settings);
+        one.mauborgne = new Passkeys.Mauborgne (bus);
+        var made = new Asked ().register (one, creation_options (), "wayland:handle");
+        shows (one, "Mauborgne");
+        pick (one, 0);
+        made.fails (names[i]);
+    }
 }
 
 private void mauborgne_failing_leaves_the_rest () {
@@ -284,6 +314,7 @@ void add_sync_tests (TestSuite passkeys) {
     suite.add (new TestCase ("closed", sync_up, (fixture) => closing_asks_again_next_login (), sync_down));
     suite.add (new TestCase ("unfinished", sync_up, (fixture) => an_unfinished_setup_leaves_it_off (), sync_down));
     suite.add (new TestCase ("passkeys", sync_up, (fixture) => synced_passkeys_are_offered_first (), sync_down));
+    suite.add (new TestCase ("refusals", sync_up, (fixture) => a_refusal_is_named_for_the_page (), sync_down));
     suite.add (new TestCase ("failing", sync_up, (fixture) => mauborgne_failing_leaves_the_rest (), sync_down));
     suite.add (new TestCase ("switch", sync_up, (fixture) => the_switch_is_on_the_bus (), sync_down));
     passkeys.add_suite ((owned) suite);

@@ -68,8 +68,30 @@ public class Passkeys.Mauborgne : Object {
         // Held here: handed straight over, Vala releases it a second time
         var no_hash = new Variant.from_bytes (new VariantType ("ay"), new Bytes ({}), true);
         var parameters = new Variant ("(ss@ay)", origin, request, no_hash);
-        var reply = yield call (method, parameters, "(s)", cancellable);
-        return reply.get_child_value (0).get_string ();
+        try {
+            var reply = yield call (method, parameters, "(s)", cancellable);
+            return reply.get_child_value (0).get_string ();
+        } catch (GLib.Error e) {
+            throw for_page (e);
+        }
+    }
+
+    // What the page is told when Mauborgne refuses
+    private static GLib.Error for_page (GLib.Error error) {
+        var name = DBusError.get_remote_error (error) ?? "";
+        DBusError.strip_remote_error (error);
+        switch (name) {
+            case INTERFACE + ".Error.Exists":
+                return new Passkeys.Error.INVALID_STATE (error.message);
+            case INTERFACE + ".Error.Denied":
+            // Its saved data is still locked: the person did not give their password
+            case INTERFACE + ".Error.Locked":
+                return new Passkeys.Error.NOT_ALLOWED (error.message);
+            case INTERFACE + ".Error.NotSupported":
+                return new Passkeys.Error.NOT_SUPPORTED (error.message);
+            default:
+                return error;
+        }
     }
 
     // Returns a RegistrationResponseJSON

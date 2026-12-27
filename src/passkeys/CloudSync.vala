@@ -132,13 +132,13 @@ public class Passkeys.CloudSync : Object {
         }
         // Asked first, so that Mauborgne leaves offering Cloud Backup to this
         var status = yield mauborgne.cloud_status (cancellable);
-        yield mauborgne.request_access ({ "passkeys" }, cancellable);
         if (status == "off") {
             status = yield mauborgne.set_up_cloud (cancellable);
         }
         if (status != "on") {
             return false;
         }
+        yield mauborgne.request_access ({ "passkeys" }, cancellable);
         settings.set_boolean (SYNC, true);
         return true;
     }
