@@ -165,7 +165,7 @@ public class Passkeys.CloudSync : Object {
         if (status != "on") {
             return false;
         }
-        yield mauborgne.request_access ({ "passkeys" }, cancellable);
+        // No standing access is asked for: Mauborgne asks the person about each passkey this service uses
         settings.set_boolean (SYNC, true);
         return true;
     }

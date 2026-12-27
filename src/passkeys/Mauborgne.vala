@@ -33,16 +33,6 @@ public class Passkeys.Mauborgne : Object {
                                DBusCallFlags.NONE, TIMEOUT, cancellable);
     }
 
-    public async void request_access (string[] rights, Cancellable? cancellable) throws GLib.Error {
-        var reply = yield call ("RequestAccess", new Variant.tuple ({ new Variant.strv (rights) }), "(as)", cancellable);
-        var granted = reply.get_child_value (0).get_strv ();
-        foreach (unowned var right in rights) {
-            if (!(right in granted)) {
-                throw new Passkeys.Error.NOT_ALLOWED ("Mauborgne did not allow %s".printf (right));
-            }
-        }
-    }
-
     // "on", "off" or "unavailable"
     public async string cloud_status (Cancellable? cancellable) throws GLib.Error {
         var reply = yield call ("GetCloudBackupStatus", null, "(s)", cancellable);

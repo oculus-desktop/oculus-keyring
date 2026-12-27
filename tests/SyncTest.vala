@@ -25,8 +25,6 @@ public class FakeMauborgne : Object {
     [DBus (visible = false)]
     public string after_setup = "on";
     [DBus (visible = false)]
-    public bool denies = false;
-    [DBus (visible = false)]
     public bool listing_fails = false;
     [DBus (visible = false)]
     public bool outdated = false;
@@ -37,11 +35,6 @@ public class FakeMauborgne : Object {
     // The error that making a passkey fails with
     [DBus (visible = false)]
     public FakeRefusal? refusal = null;
-
-    public string[] request_access (string[] rights) throws Error {
-        calls.add ("access " + string.joinv (",", rights));
-        return denies ? new string[0] : rights;
-    }
 
     public string get_cloud_backup_status () throws Error {
         calls.add ("status");
@@ -169,7 +162,7 @@ private void enabling_installs_and_sets_up () {
     assert_true (sync.enabled);
     assert_cmpstr (software.calls[0], EQ, "io.github.jhaygood86.mauborgne wayland:handle");
     // The status is asked first, so that Mauborgne leaves the offer to this
-    assert_cmpstr (joined (mauborgne.calls), EQ, "status;setup;access passkeys");
+    assert_cmpstr (joined (mauborgne.calls), EQ, "status;setup");
     assert_true (considered (sync));
     assert_cmpuint (sync.offers, EQ, 1);
 }
