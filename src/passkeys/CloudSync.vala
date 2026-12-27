@@ -114,7 +114,20 @@ public class Passkeys.CloudSync : Object {
                 return false;
             }
             put_off = true;
-            return answer == OfferDialog.Answer.ENABLE && yield enable (parent_window, cancellable);
+            if (answer != OfferDialog.Answer.ENABLE) {
+                return false;
+            }
+            try {
+                return yield enable (parent_window, cancellable);
+            } catch (GLib.Error e) {
+                if (e is IOError.CANCELLED) {
+                    throw e;
+                }
+                warning ("Could not turn on syncing: %s", e.message);
+                DBusError.strip_remote_error (e);
+                yield tell_failed (parent_window, e.message, cancellable);
+                return false;
+            }
         } finally {
             busy = false;
         }
@@ -122,14 +135,41 @@ public class Passkeys.CloudSync : Object {
 
     [DBus (visible = false)]
     public virtual void tell_to_update (string parent_window) {
+        if (Gdk.Display.get_default () != null) {
+            message (parent_window, _("Mauborgne Needs an Update"),
+                     _("Update Mauborgne in Software, then turn on syncing again."));
+        }
+    }
+
+    // Returns once the person has read it, so that what comes next doesn't cover it
+    private async void tell_failed (string parent_window, string why, Cancellable? cancellable) {
         if (Gdk.Display.get_default () == null) {
             return;
         }
+        var dialog = message (parent_window, _("Syncing Isn’t On"), why);
+        var closed = dialog.response.connect (() => Idle.add (tell_failed.callback));
+        var cancelled = cancellable == null ? 0 : cancellable.cancelled.connect (
+            () => Idle.add (() => {
+                dialog.response (Gtk.ResponseType.DELETE_EVENT);
+                return Source.REMOVE;
+            })
+        );
+        shown (dialog);
+        yield;
+        dialog.disconnect (closed);
+        if (cancelled != 0) {
+            cancellable.disconnect (cancelled);
+        }
+    }
+
+    // For tests, which answer it
+    [DBus (visible = false)]
+    public virtual void shown (Gtk.Dialog dialog) {
+    }
+
+    private Gtk.Dialog message (string parent_window, string title, string text) {
         var dialog = new Granite.MessageDialog.with_image_from_icon_name (
-            _("Mauborgne Needs an Update"),
-            _("Update Mauborgne in Software, then turn on syncing again."),
-            "com.oculusdesktop.keyring.mauborgne",
-            Gtk.ButtonsType.CLOSE
+            title, text, "com.oculusdesktop.keyring.mauborgne", Gtk.ButtonsType.CLOSE
         );
         ((Gtk.Widget) dialog).realize ();
         var surface = dialog.get_surface () as Gdk.Wayland.Toplevel;
@@ -138,6 +178,7 @@ public class Passkeys.CloudSync : Object {
         }
         dialog.response.connect (() => dialog.destroy ());
         dialog.present ();
+        return dialog;
     }
 
     private async bool enable (string parent_window, Cancellable? cancellable) throws GLib.Error {

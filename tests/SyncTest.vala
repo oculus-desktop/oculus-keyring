@@ -29,6 +29,8 @@ public class FakeMauborgne : Object {
     [DBus (visible = false)]
     public bool outdated = false;
     [DBus (visible = false)]
+    public bool refuses_status = false;
+    [DBus (visible = false)]
     public FakePasskey[] passkeys = {};
     [DBus (visible = false)]
     public string last_request = "";
@@ -38,6 +40,9 @@ public class FakeMauborgne : Object {
 
     public string get_cloud_backup_status () throws Error {
         calls.add ("status");
+        if (refuses_status) {
+            throw new DBusError.FAILED ("Allow Mauborgne to identify other apps");
+        }
         if (outdated) {
             throw new DBusError.UNKNOWN_METHOD ("No such method");
         }
@@ -98,6 +103,16 @@ private class ScriptedSync : Passkeys.CloudSync {
     public override void tell_to_update (string parent_window) {
         updates++;
         base.tell_to_update (parent_window);
+    }
+
+    public uint failures = 0;
+
+    public override void shown (Gtk.Dialog dialog) {
+        failures++;
+        Idle.add (() => {
+            dialog.response (Gtk.ResponseType.CLOSE);
+            return Source.REMOVE;
+        });
     }
 
     public override Passkeys.OfferDialog create_dialog (string parent_window) throws Error {
@@ -174,6 +189,17 @@ private void skipping_is_remembered () {
     assert_true (settings.get_boolean ("mauborgne-offer-skipped"));
     assert_false (considered (new ScriptedSync (bus, settings)));
     assert_cmpuint (software.calls.length, EQ, 0);
+}
+
+// Why it is not on is said before the passkey choices come up
+private void a_failure_is_told () {
+    mauborgne.refuses_status = true;
+    var sync = new ScriptedSync (bus, settings);
+    Test.expect_message (null, LogLevelFlags.LEVEL_WARNING, "*Could not turn on syncing*");
+    assert_false (considered (sync));
+    Test.assert_expected_messages ();
+    assert_cmpuint (sync.failures, EQ, 1);
+    assert_false (sync.enabled);
 }
 
 private void closing_asks_again_next_login () {
@@ -324,6 +350,7 @@ void add_sync_tests (TestSuite passkeys) {
     var suite = new TestSuite ("sync");
     suite.add (new TestCase ("enable", sync_up, (fixture) => enabling_installs_and_sets_up (), sync_down));
     suite.add (new TestCase ("skip", sync_up, (fixture) => skipping_is_remembered (), sync_down));
+    suite.add (new TestCase ("failure", sync_up, (fixture) => a_failure_is_told (), sync_down));
     suite.add (new TestCase ("closed", sync_up, (fixture) => closing_asks_again_next_login (), sync_down));
     suite.add (new TestCase ("unfinished", sync_up, (fixture) => an_unfinished_setup_leaves_it_off (), sync_down));
     suite.add (new TestCase ("passkeys", sync_up, (fixture) => synced_passkeys_are_offered_first (), sync_down));
