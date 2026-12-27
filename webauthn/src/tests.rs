@@ -527,10 +527,12 @@ unsafe extern "C" fn collect(kind: *const c_char, _detail: *const c_char, data: 
 #[test]
 fn works_from_c() {
     let (sender, events) = channel::<String>();
+    // Never dropped: the ceremony's thread can still be inside the callback, sending "done", when it arrives here
+    let sender: &'static Sender<String> = Box::leak(Box::new(sender));
     let origin = c"https://example.org";
     let json = std::ffi::CString::new(registration("YWxpY2U", "discouraged", "")).unwrap();
     unsafe {
-        let data = &sender as *const _ as *mut c_void;
+        let data = sender as *const _ as *mut c_void;
         let ceremony = oculus_webauthn_new(0, 1, origin.as_ptr(), json.as_ptr(), collect, data);
         // Whatever keys this computer has, cancelling ends it
         oculus_webauthn_send_pin(ceremony, std::ptr::null());
