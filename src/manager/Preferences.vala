@@ -37,7 +37,8 @@ public class Keyring.Preferences : Adw.Dialog {
         var page = new Adw.PreferencesPage ();
         page.add (group);
 
-        var view = new Marble.SettingsView () { title = _("Preferences") };
+        // One switch needs no search
+        var view = new Marble.SettingsView () { title = _("Preferences"), searchable = false };
         view.add_page (page, "general", _("General"));
         child = view;
 
