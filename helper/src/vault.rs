@@ -2,11 +2,13 @@
 //! for them: its mark is `<dir>/<uid>`, in a folder only root reads or writes.
 //!
 //! The sign-in hook runs whether or not the password was right, so it only notes `<uid>.pending`. The session hook,
-//! which runs after the sign-in succeeded, turns that into the mark.
+//! which runs after the sign-in succeeded, turns that into the mark. The mark names the logind session, and counts
+//! only while that session lives, which oculus-app-services checks: nothing has to remove it, and a terminated
+//! session would never get to run a closing hook anyway.
 
 use std::{
     fs,
-    io::{self, ErrorKind},
+    io::{self, ErrorKind, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
@@ -37,11 +39,14 @@ pub fn signing_in(dir: &Path, uid: u32, with_password: bool) -> io::Result<()> {
     Ok(())
 }
 
-pub fn session_opened(dir: &Path, uid: u32) -> io::Result<()> {
-    ignore_missing(fs::rename(pending(dir, uid), mark(dir, uid)))
-}
-
-pub fn session_closed(dir: &Path, uid: u32) -> io::Result<()> {
-    ignore_missing(fs::remove_file(mark(dir, uid)))?;
-    ignore_missing(fs::remove_file(pending(dir, uid)))
+pub fn session_opened(dir: &Path, uid: u32, session: &str) -> io::Result<()> {
+    if session.is_empty() {
+        return ignore_missing(fs::remove_file(pending(dir, uid)));
+    }
+    // Only a sign-in that was noted has a file to write to
+    match fs::OpenOptions::new().write(true).truncate(true).open(pending(dir, uid)) {
+        Ok(mut file) => file.write_all(session.as_bytes())?,
+        Err(error) => return ignore_missing(Err(error)),
+    }
+    fs::rename(pending(dir, uid), mark(dir, uid))
 }

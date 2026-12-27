@@ -21,7 +21,7 @@ passwords (the files are kept). Keyrings other than `login` stay password-based.
 
 Signing in with a password or PIN also opens the vaults oculus-app-services keeps for apps (`KeepSecrets=yes`), until
 sign-out. The sign-in hook notes that a password was typed, and the session hook, which runs only after a successful
-sign-in, leaves `/run/oculus-vault/<uid>`. Fingerprint and automatic sign-ins leave nothing, so the app asks.
+sign-in, leaves `/run/oculus-vault/<uid>` naming the logind session. It counts only while that session lives. Fingerprint and automatic sign-ins leave nothing, so the app asks.
 
 ## PIN sign-in
 

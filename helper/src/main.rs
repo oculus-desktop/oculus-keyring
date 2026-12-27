@@ -3,7 +3,7 @@
 //! * `auth`: PAM auth hook (`pam_exec expose_authtok`), the login password on stdin. Moves the login keyring to a
 //!   TPM-sealed key, or notices that the password no longer opens it. Never makes a login fail.
 //! * `session`: PAM session hook, for the apps' vaults: a password typed at sign-in counts once the session opens,
-//!   until it closes.
+//!   for as long as the session lives.
 //! * `skip-pam-oo7`: PAM session hook. Succeeds when oo7-daemon must get the TPM key instead of the password.
 //! * `change`: run by System Settings after a password change, "old\0new" on stdin.
 //! * `hold`: internal. Keeps the new secret for a few minutes for the "enter your old password" dialog.
@@ -386,13 +386,14 @@ fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
 }
 
 fn session() -> Result<()> {
-    let user = account(&std::env::var("PAM_USER")?)?;
-    let dir = Path::new(vault::DIR);
-    match std::env::var("PAM_TYPE")?.as_str() {
-        "open_session" => vault::session_opened(dir, user.uid)?,
-        "close_session" => vault::session_closed(dir, user.uid)?,
-        _ => {}
+    // The mark is only good while its session lives, so closing has nothing to do
+    if std::env::var("PAM_TYPE")? != "open_session" {
+        return Ok(());
     }
+    let user = account(&std::env::var("PAM_USER")?)?;
+    // From pam_systemd, which runs before this
+    let id = std::env::var("XDG_SESSION_ID").unwrap_or_default();
+    vault::session_opened(Path::new(vault::DIR), user.uid, &id)?;
     Ok(())
 }
 
