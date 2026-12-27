@@ -106,11 +106,17 @@ private class ScriptedSync : Passkeys.CloudSync {
     }
 
     public uint failures = 0;
+    // Given up on while the failure is being read
+    public Cancellable? give_up = null;
 
     public override void shown (Gtk.Dialog dialog) {
         failures++;
         Idle.add (() => {
-            dialog.response (Gtk.ResponseType.CLOSE);
+            if (give_up != null) {
+                give_up.cancel ();
+            } else {
+                dialog.response (Gtk.ResponseType.CLOSE);
+            }
             return Source.REMOVE;
         });
     }
@@ -200,6 +206,18 @@ private void a_failure_is_told () {
     Test.assert_expected_messages ();
     assert_cmpuint (sync.failures, EQ, 1);
     assert_false (sync.enabled);
+
+    var left = new ScriptedSync (bus, settings);
+    left.give_up = new Cancellable ();
+    Test.expect_message (null, LogLevelFlags.LEVEL_WARNING, "*Could not turn on syncing*");
+    var result = finish ((done) => left.consider.begin ("wayland:handle", left.give_up, done));
+    try {
+        assert_false (left.consider.end (result));
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    Test.assert_expected_messages ();
+    assert_cmpuint (left.failures, EQ, 1);
 }
 
 private void closing_asks_again_next_login () {
