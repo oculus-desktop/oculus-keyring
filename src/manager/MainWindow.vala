@@ -68,6 +68,17 @@ public class Keyring.MainWindow : Gtk.ApplicationWindow {
         var header = new Gtk.HeaderBar () { show_title_buttons = false, title_widget = title_label };
         header.add_css_class ("flat");
         header.pack_end (new Gtk.WindowControls (Gtk.PackType.END));
+        var menu = new Menu ();
+        menu.append (_("Preferences"), "win.preferences");
+        header.pack_end (new Gtk.MenuButton () {
+            icon_name = "open-menu-symbolic",
+            menu_model = menu,
+            primary = true,
+            tooltip_text = _("Menu")
+        });
+        var preferences = new SimpleAction ("preferences", null);
+        preferences.activate.connect (() => new Preferences ().present (this));
+        add_action (preferences);
         header.pack_end (search_entry);
         header.pack_end (password_button);
         header.pack_end (lock_button);

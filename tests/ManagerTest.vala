@@ -355,6 +355,7 @@ public static int main (string[] args) {
     var dialogs = new TestSuite ("dialog");
     dialogs.add (new TestCase ("secret", set_up, (fixture) => details_dialog_shows_the_secret (), tear_down));
     TestSuite.get_root ().add_suite ((owned) dialogs);
+    add_preferences_tests ();
     var result = Test.run ();
     test_bus.stop ();
     DirUtils.remove (Path.build_filename (config, "credstore.encrypted"));

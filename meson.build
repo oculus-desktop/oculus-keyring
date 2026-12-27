@@ -18,6 +18,14 @@ gtk_dep = dependency('gtk4', version: '>=4.10')
 granite_dep = dependency('granite-9', version: '>=9.0.0')
 marble_dep = dependency('marble-9')
 secret_dep = dependency('libsecret-1')
+# The manager's preferences dialog
+preferences_deps = [
+    dependency('libadwaita-1'),
+    dependency('marble-core-1'),
+    dependency('json-glib-1.0'), # in Marble's vapi
+    dependency('gio-unix-2.0'),
+    dependency('gtk4-wayland'),
+]
 
 # The passkey service: what xdg-desktop-portal calls for its Credential portal
 webauthn = custom_target(
@@ -73,9 +81,11 @@ executable(
     meson.project_name(),
     'src/manager/Application.vala',
     'src/manager/MainWindow.vala',
+    'src/manager/Preferences.vala',
     'src/manager/Rows.vala',
     'src/passkeys/Passkey.vala',
-    dependencies: [glib_dep, gtk_dep, granite_dep, marble_dep, secret_dep],
+    dependencies: [glib_dep, gtk_dep, granite_dep, marble_dep, secret_dep, preferences_deps],
+    vala_args: ['--pkg', 'gtk4-wayland'],
     install: true
 )
 

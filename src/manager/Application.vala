@@ -24,6 +24,7 @@ public class Keyring.Application : Gtk.Application {
         set_accels_for_action ("win.search", { "<Control>f" });
         set_accels_for_action ("win.undo", { "<Control>z" });
         set_accels_for_action ("win.lock", { "<Control>l" });
+        set_accels_for_action ("win.preferences", { "<Control>comma" });
     }
 
     protected override void activate () {

@@ -22,7 +22,9 @@ test('manager', executable(
     'test-manager',
     'ManagerTest.vala', 'Helpers.vala', 'FakeSecrets.vala',
     src / 'manager' / 'MainWindow.vala', src / 'manager' / 'Rows.vala', src / 'passkeys' / 'Passkey.vala',
-    dependencies: [test_deps, secret_dep, marble_dep],
+    src / 'manager' / 'Preferences.vala', 'PreferencesTest.vala',
+    dependencies: [test_deps, marble_dep, secret_dep, preferences_deps],
+    vala_args: ['--pkg', 'gtk4-wayland'],
     build_by_default: false,
 ), env: test_env, depends: schemas)
 
