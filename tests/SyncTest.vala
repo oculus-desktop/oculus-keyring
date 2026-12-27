@@ -29,6 +29,8 @@ public class FakeMauborgne : Object {
     [DBus (visible = false)]
     public bool listing_fails = false;
     [DBus (visible = false)]
+    public bool outdated = false;
+    [DBus (visible = false)]
     public FakePasskey[] passkeys = {};
     [DBus (visible = false)]
     public string last_request = "";
@@ -43,6 +45,9 @@ public class FakeMauborgne : Object {
 
     public string get_cloud_backup_status () throws Error {
         calls.add ("status");
+        if (outdated) {
+            throw new DBusError.UNKNOWN_METHOD ("No such method");
+        }
         return status;
     }
 
@@ -91,9 +96,15 @@ public class FakeSoftware : Object {
 private class ScriptedSync : Passkeys.CloudSync {
     public int reply = Gtk.ResponseType.ACCEPT;
     public uint offers = 0;
+    public uint updates = 0;
 
     public ScriptedSync (DBusConnection connection, Settings settings) {
         base (connection, settings);
+    }
+
+    public override void tell_to_update (string parent_window) {
+        updates++;
+        base.tell_to_update (parent_window);
     }
 
     public override Passkeys.OfferDialog create_dialog (string parent_window) throws Error {
@@ -189,6 +200,13 @@ private void an_unfinished_setup_leaves_it_off () {
     software.result = "ready";
     mauborgne.after_setup = "off";
     assert_false (considered (new ScriptedSync (bus, settings)));
+    assert_false (settings.get_boolean ("mauborgne-sync"));
+
+    // A Mauborgne from before syncing: the person is told to update it
+    mauborgne.outdated = true;
+    var old = new ScriptedSync (bus, settings);
+    assert_false (considered (old));
+    assert_cmpuint (old.updates, EQ, 1);
     assert_false (settings.get_boolean ("mauborgne-sync"));
 }
 

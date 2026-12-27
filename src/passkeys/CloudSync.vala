@@ -120,6 +120,26 @@ public class Passkeys.CloudSync : Object {
         }
     }
 
+    [DBus (visible = false)]
+    public virtual void tell_to_update (string parent_window) {
+        if (Gdk.Display.get_default () == null) {
+            return;
+        }
+        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
+            _("Mauborgne Needs an Update"),
+            _("Update Mauborgne in Software, then turn on syncing again."),
+            "com.oculusdesktop.keyring.mauborgne",
+            Gtk.ButtonsType.CLOSE
+        );
+        ((Gtk.Widget) dialog).realize ();
+        var surface = dialog.get_surface () as Gdk.Wayland.Toplevel;
+        if (surface != null && parent_window.has_prefix ("wayland:")) {
+            surface.set_transient_for_exported (parent_window.substring (8));
+        }
+        dialog.response.connect (() => dialog.destroy ());
+        dialog.present ();
+    }
+
     private async bool enable (string parent_window, Cancellable? cancellable) throws GLib.Error {
         // Software installs Mauborgne and has the person allow what it asks, if that is still to do
         var reply = yield bus.call (
@@ -131,7 +151,14 @@ public class Passkeys.CloudSync : Object {
             return false;
         }
         // Asked first, so that Mauborgne leaves offering Cloud Backup to this
-        var status = yield mauborgne.cloud_status (cancellable);
+        string status;
+        try {
+            status = yield mauborgne.cloud_status (cancellable);
+        } catch (DBusError.UNKNOWN_METHOD e) {
+            // One that was already installed is not updated by InstallWithAccess, and this one predates syncing
+            tell_to_update (parent_window);
+            return false;
+        }
         if (status == "off") {
             status = yield mauborgne.set_up_cloud (cancellable);
         }
