@@ -37,7 +37,7 @@ private class ScriptedKey : Passkeys.External {
     }
 }
 
-private class ScriptedFlow : Passkeys.Flow {
+class ScriptedFlow : Passkeys.Flow {
     public Passkeys.Dialog? dialog = null;
     public ScriptedKey? key = null;
     public bool bluetooth = true;
@@ -62,7 +62,7 @@ private class ScriptedFlow : Passkeys.Flow {
 }
 
 // One request on its way, and what came of it
-private class Asked {
+class Asked {
     public string? response = null;
     public Error? error = null;
     public bool done = false;
@@ -107,15 +107,15 @@ private class Asked {
     }
 }
 
-private ScriptedFlow flow () {
+ScriptedFlow flow () {
     return new ScriptedFlow (authenticator);
 }
 
-private void shows (ScriptedFlow flow, string text) {
+void shows (ScriptedFlow flow, string text) {
     wait_for (() => flow.dialog != null && flow.dialog.visible && has_text (flow.dialog, text));
 }
 
-private Gtk.ListBox rows (ScriptedFlow flow) {
+Gtk.ListBox rows (ScriptedFlow flow) {
     wait_for (() => flow.dialog != null && all (flow.dialog, typeof (Gtk.ListBox)).length == 1);
     return (Gtk.ListBox) all (flow.dialog, typeof (Gtk.ListBox))[0];
 }
@@ -128,7 +128,7 @@ private uint count (Gtk.ListBox list) {
     return n;
 }
 
-private void pick (ScriptedFlow flow, int index) {
+void pick (ScriptedFlow flow, int index) {
     var list = rows (flow);
     list.row_activated (list.get_row_at_index (index));
 }

@@ -4,7 +4,7 @@
  */
 
 // Resumes a waiting method once, from the main loop, however many ask for it. Each asking holds this until it has run.
-private class Passkeys.Waker : Object {
+public class Passkeys.Waker : Object {
     private SourceFunc? resume;
 
     public Waker (owned SourceFunc resume) {
@@ -26,6 +26,7 @@ private class Passkeys.Waker : Object {
 public class Passkeys.Flow : Object {
     private enum Place {
         COMPUTER,
+        MAUBORGNE,
         KEY,
         PHONE
     }
@@ -34,6 +35,7 @@ public class Passkeys.Flow : Object {
         public Place place;
         public Passkey? passkey;
         public Choice choice;
+        public string credential_id = "";
 
         public Way (Place place, Choice choice, Passkey? passkey = null) {
             this.place = place;
@@ -43,6 +45,9 @@ public class Passkeys.Flow : Object {
     }
 
     public Authenticator authenticator { get; construct; }
+    // Null where there is nothing to sync with
+    public CloudSync? sync = null;
+    public Mauborgne? mauborgne = null;
 
     public Flow (Authenticator authenticator) {
         Object (authenticator: authenticator);
@@ -64,6 +69,23 @@ public class Passkeys.Flow : Object {
         return OculusWebauthn.has_bluetooth ();
     }
 
+    // Offers syncing if that is still to be asked; whether Mauborgne is to be used
+    private async bool synced (string parent_window, Cancellable cancellable) throws GLib.Error {
+        if (sync == null || mauborgne == null) {
+            return false;
+        }
+        try {
+            return yield sync.consider (parent_window, cancellable);
+        } catch (GLib.Error e) {
+            if (e is IOError.CANCELLED) {
+                throw e;
+            }
+            // The request goes on with what this computer has
+            warning ("Could not turn on syncing: %s", e.message);
+            return false;
+        }
+    }
+
     private static Way key_way () {
         return new Way (Place.KEY, new Choice (
             _("Security key"), _("A key you plug in"), "media-removable"
@@ -83,9 +105,19 @@ public class Passkeys.Flow : Object {
         var site = Origin.site (origin, options.rp_id);
 
         var ways = new GenericArray<Way> ();
+        var in_mauborgne = false;
+        if (yield synced (parent_window, cancellable)) {
+            if (options.attachment != "cross-platform") {
+                ways.add (new Way (Place.MAUBORGNE, new Choice (
+                    "Mauborgne", _("On all your computers and your phone"), "com.oculusdesktop.keyring.mauborgne"
+                )));
+                in_mauborgne = true;
+            }
+        }
         if (options.attachment != "cross-platform" && options.es256 && yield authenticator.helper.available (cancellable)) {
             ways.add (new Way (Place.COMPUTER, new Choice (
-                _("This computer"), _("Confirm with your password or PIN"), "computer"
+                _("This computer"), in_mauborgne ? _("Most secure; stays only here")
+                    : _("Confirm with your password or PIN"), "computer"
             )));
         }
         if (options.attachment != "platform") {
@@ -106,6 +138,12 @@ public class Passkeys.Flow : Object {
                 dialog = create_dialog (parent_window);
                 way = yield ask (dialog, _("Create a passkey for %s").printf (site),
                                  _("Choose where to keep it."), ways, cancellable);
+            }
+            if (way.place == Place.MAUBORGNE) {
+                if (dialog != null) {
+                    dialog.hide ();
+                }
+                return yield mauborgne.create (origin, public_key, cancellable);
             }
             if (way.place == Place.COMPUTER) {
                 if (dialog != null) {
@@ -139,6 +177,29 @@ public class Passkeys.Flow : Object {
         var site = Origin.site (origin, options.rp_id);
 
         var ways = new GenericArray<Way> ();
+        var shared = new GenericArray<Synced> ();
+        if (yield synced (parent_window, cancellable)) {
+            try {
+                foreach (var each in (yield mauborgne.list (origin, cancellable)).data) {
+                    if (options.credentials.length == 0
+                        || options.credentials.find_with_equal_func (each.credential_id, str_equal)) {
+                        shared.add (each);
+                    }
+                }
+            } catch (GLib.Error e) {
+                if (e is IOError.CANCELLED) {
+                    throw e;
+                }
+                warning ("Could not ask Mauborgne: %s", e.message);
+            }
+        }
+        foreach (var each in shared.data) {
+            var way = new Way (Place.MAUBORGNE, new Choice (
+                each.user_name, _("%s, in Mauborgne").printf (each.user_name), "com.oculusdesktop.keyring.mauborgne"
+            ));
+            way.credential_id = each.credential_id;
+            ways.add (way);
+        }
         var passkeys = yield authenticator.usable (site, options, cancellable);
         foreach (var passkey in passkeys.data) {
             var name = passkey.user_display_name != "" ? passkey.user_display_name : passkey.user_name;
@@ -150,6 +211,9 @@ public class Passkeys.Flow : Object {
         var ids = new GenericSet<string> (str_hash, str_equal);
         foreach (var passkey in passkeys.data) {
             ids.add (passkey.credential_id);
+        }
+        foreach (var each in shared.data) {
+            ids.add (each.credential_id);
         }
         bool elsewhere_possible = options.credentials.length == 0;
         foreach (var id in options.portable.data) {
@@ -171,6 +235,12 @@ public class Passkeys.Flow : Object {
             if (ways.length > 1) {
                 dialog = create_dialog (parent_window);
                 way = yield ask (dialog, _("Sign in to %s").printf (site), _("Choose a passkey."), ways, cancellable);
+            }
+            if (way.place == Place.MAUBORGNE) {
+                if (dialog != null) {
+                    dialog.hide ();
+                }
+                return yield mauborgne.use (origin, public_key, way.credential_id, cancellable);
             }
             if (way.place == Place.COMPUTER) {
                 if (dialog != null) {

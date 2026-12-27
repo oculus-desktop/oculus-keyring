@@ -98,8 +98,8 @@ private FakeService secrets;
 FakeCollection login;
 FakeHelper helper;
 Passkeys.Authenticator authenticator;
-private DBusConnection bus;
-private DBusConnection portal;
+DBusConnection bus;
+DBusConnection portal;
 private string passkeys_program;
 
 Json.Object json (string text) {
@@ -581,6 +581,7 @@ public static int main (string[] args) {
     suite.add (new TestCase ("portal", set_up, (fixture) => the_portal_is_served (), tear_down));
     suite.add (new TestCase ("close", set_up, (fixture) => closing_the_request_cancels (), tear_down));
     add_dialog_tests (suite);
+    add_sync_tests (suite);
     TestSuite.get_root ().add_suite ((owned) suite);
     // Nothing to set up
     Test.add_func ("/passkeys/name-taken", the_program_gives_way);

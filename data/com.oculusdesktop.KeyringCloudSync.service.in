@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=com.oculusdesktop.KeyringCloudSync
+Exec=@libexecdir@/oculus-passkeys
+SystemdService=oculus-passkeys.service

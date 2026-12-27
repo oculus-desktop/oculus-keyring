@@ -52,8 +52,8 @@ test('pam', executable(
 
 test('passkeys', executable(
     'test-passkeys',
-    'PasskeyTest.vala', 'DialogTest.vala', 'Helpers.vala', 'FakeSecrets.vala', passkey_sources,
-    dependencies: passkey_deps,
+    'PasskeyTest.vala', 'DialogTest.vala', 'SyncTest.vala', 'Helpers.vala', 'FakeSecrets.vala', passkey_sources,
+    dependencies: [passkey_deps, meson.get_compiler('vala').find_library('posix')],
     vala_args: passkey_vala_args,
     build_by_default: false,
 ), args: [passkeys_exe], env: test_env, depends: passkeys_exe)

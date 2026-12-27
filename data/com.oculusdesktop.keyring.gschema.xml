@@ -17,5 +17,13 @@
       <default>240</default>
       <summary>Width of the list of keyrings</summary>
     </key>
+    <key name="mauborgne-sync" type="b">
+      <default>false</default>
+      <summary>Whether passkeys and saved passwords are kept in Mauborgne</summary>
+    </key>
+    <key name="mauborgne-offer-skipped" type="b">
+      <default>false</default>
+      <summary>Whether the offer to sync with Mauborgne was skipped</summary>
+    </key>
   </schema>
 </schemalist>
