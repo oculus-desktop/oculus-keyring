@@ -38,7 +38,7 @@ public class Keyring.MainWindow : Gtk.ApplicationWindow {
         sidebar_header.pack_start (new Gtk.WindowControls (Gtk.PackType.START));
 
         var sidebar = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-        sidebar.add_css_class (Granite.STYLE_CLASS_SIDEBAR);
+        Marble.Flat.sidebar (sidebar);
         sidebar.append (sidebar_header);
         sidebar.append (new Gtk.ScrolledWindow () {
             child = collections_list,
@@ -134,9 +134,8 @@ public class Keyring.MainWindow : Gtk.ApplicationWindow {
         content.add_css_class ("view");
         content.append (header);
         content.append (overlay);
-        // Stained Glass lets the window be see-through, so what is under the header bar is painted
-        add_css_class ("glass");
-        overlay.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
+        // A flat window, which Stained Glass turns to glass
+        Marble.Flat.page (content);
 
         var paned = new Gtk.Paned (Gtk.Orientation.HORIZONTAL) {
             start_child = sidebar,

@@ -16,6 +16,7 @@ datadir = prefix / get_option('datadir')
 glib_dep = dependency('glib-2.0', version: '>=2.74')
 gtk_dep = dependency('gtk4', version: '>=4.10')
 granite_dep = dependency('granite-9', version: '>=9.0.0')
+marble_dep = dependency('marble-9')
 secret_dep = dependency('libsecret-1')
 
 # The passkey service: what xdg-desktop-portal calls for its Credential portal
@@ -37,7 +38,7 @@ webauthn_dep = declare_dependency(link_with: webauthn, include_directories: incl
 
 passkey_deps = [
     glib_dep, dependency('gio-unix-2.0'), secret_dep, dependency('json-glib-1.0'), dependency('libpsl'),
-    gtk_dep, dependency('gtk4-wayland'), granite_dep, webauthn_dep, dependency('libqrencode'),
+    gtk_dep, dependency('gtk4-wayland'), granite_dep, marble_dep, webauthn_dep, dependency('libqrencode'),
     meson.get_compiler('vala').find_library('libqrencode', dirs: meson.project_source_root() / 'vapi', required: false),
     meson.get_compiler('vala').find_library('oculus-webauthn', dirs: meson.project_source_root() / 'vapi', required: false),
     meson.get_compiler('vala').find_library('psl', dirs: meson.project_source_root() / 'vapi', required: false),
@@ -71,7 +72,7 @@ executable(
     'src/manager/MainWindow.vala',
     'src/manager/Rows.vala',
     'src/passkeys/Passkey.vala',
-    dependencies: [glib_dep, gtk_dep, granite_dep, secret_dep],
+    dependencies: [glib_dep, gtk_dep, granite_dep, marble_dep, secret_dep],
     install: true
 )
 

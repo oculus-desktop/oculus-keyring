@@ -22,7 +22,7 @@ test('manager', executable(
     'test-manager',
     'ManagerTest.vala', 'Helpers.vala', 'FakeSecrets.vala',
     src / 'manager' / 'MainWindow.vala', src / 'manager' / 'Rows.vala', src / 'passkeys' / 'Passkey.vala',
-    dependencies: [test_deps, secret_dep],
+    dependencies: [test_deps, secret_dep, marble_dep],
     build_by_default: false,
 ), env: test_env, depends: schemas)
 
