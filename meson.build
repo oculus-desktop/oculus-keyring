@@ -40,7 +40,8 @@ webauthn = custom_target(
     build_always_stale: true,
     console: true,
     install: true,
-    install_dir: get_option('libdir')
+    # only oculus-passkeys loads it, and it has no version: not a library of the system
+    install_dir: get_option('libdir') / 'oculus-keyring'
 )
 webauthn_dep = declare_dependency(link_with: webauthn, include_directories: include_directories('webauthn'))
 
@@ -105,7 +106,8 @@ passkeys_exe = executable(
     dependencies: passkey_deps,
     vala_args: passkey_vala_args,
     install: true,
-    install_dir: libexecdir
+    install_dir: libexecdir,
+    install_rpath: get_option('prefix') / get_option('libdir') / 'oculus-keyring'
 )
 
 # pam_oculus_pin, the screens' side of PIN sign-in; the service it talks to is helper/src/bin/oculus-pin.rs

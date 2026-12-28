@@ -1,0 +1,60 @@
+* Mon Dec 28 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-16
+- fix: ask Mauborgne for the passkeys of the site, not of the page's host
+
+* Sun Dec 27 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-15
+- test: the cancelled request ends as cancelled
+- test: giving up while the failure is being read
+- fix: say why syncing did not turn on, before the passkey choices come up
+
+* Sun Dec 27 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-14
+- fix: don't ask Mauborgne for standing passkey access, which it no longer gives this service
+- fix: say that Mauborgne needs an update when it is too old to sync
+- fix: show the offer's first sentence, which an "&" kept from being read
+- fix: set up Cloud Backup before asking for access, and name refusals for the page
+- fix: no search in a preferences dialog with one switch
+- feat: a preferences switch for syncing with Mauborgne
+- feat: offer to back up and sync passkeys with Mauborgne
+
+* Sun Dec 27 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-13
+- feat: see-through flat pages under Stained Glass, with Marble
+
+* Sun Dec 27 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-12
+- test: run the session hook as PAM does
+- fix: count a password sign-in only while its login session lives
+- feat: note a password sign-in, for apps' vaults
+
+* Sun Dec 27 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-11
+- test: keep the C callback's sender alive after "done"
+- feat: let the header and sidebar be see-through under Stained Glass
+
+* Sat Dec 26 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-10
+- test: give each case fresh stand-ins and windows through fixtures
+
+* Sat Dec 26 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-9
+- fix: keep the QR code up until a phone is found, and balance its screen
+
+* Sat Dec 26 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-8
+- style: a cleaner list of places for a passkey
+
+* Sat Dec 26 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-7
+- feat: passkeys, served through the XDG Credential portal
+
+* Sat Dec 26 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-6
+- fix: accept the PIN from the Pantheon polkit agent
+
+* Fri Dec 25 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-5
+- ci: release from a green main
+- test: cover the keyring window and unlock prompt; run tests in CI
+
+* Thu Dec 24 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-4
+- Add app metadata with a bug tracker URL, so Feedback lists Keyring
+
+* Mon Dec 21 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-3
+- pam_oculus_pin takes a local-only argument, so PolicyKit prompts accept the PIN in local sessions only
+
+* Sun Dec 13 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-2
+- PIN sign-in at the login screen and lock screen on computers with a TPM
+
+* Mon Dec 07 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-1
+- Initial package: TPM-backed login keyring and keyring manager
+
