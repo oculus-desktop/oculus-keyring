@@ -80,8 +80,8 @@ class Asked {
         return this;
     }
 
-    public Asked sign_in (Passkeys.Flow flow, string options) {
-        flow.sign_in.begin (ORIGIN, options, "wayland:handle", cancellable, (object, result) => {
+    public Asked sign_in (Passkeys.Flow flow, string options, string origin = ORIGIN) {
+        flow.sign_in.begin (origin, options, "wayland:handle", cancellable, (object, result) => {
             try {
                 response = flow.sign_in.end (result);
             } catch (Error e) {

@@ -180,7 +180,8 @@ public class Passkeys.Flow : Object {
         var shared = new GenericArray<Synced> ();
         if (yield synced (parent_window, cancellable)) {
             try {
-                foreach (var each in (yield mauborgne.list (origin, cancellable)).data) {
+                // Mauborgne lists by the host it is given, and a page may sign in for a site above its own
+                foreach (var each in (yield mauborgne.list ("https://" + site, cancellable)).data) {
                     if (options.credentials.length == 0
                         || options.credentials.find_with_equal_func (each.credential_id, str_equal)) {
                         shared.add (each);

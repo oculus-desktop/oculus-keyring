@@ -34,6 +34,8 @@ public class FakeMauborgne : Object {
     public FakePasskey[] passkeys = {};
     [DBus (visible = false)]
     public string last_request = "";
+    [DBus (visible = false)]
+    public string listed_for = "";
     // The error that making a passkey fails with
     [DBus (visible = false)]
     public FakeRefusal? refusal = null;
@@ -57,6 +59,7 @@ public class FakeMauborgne : Object {
 
     public FakePasskey[] list_passkeys (string origin) throws Error {
         calls.add ("list");
+        listed_for = origin;
         if (listing_fails) {
             throw new DBusError.FAILED ("Busy");
         }
@@ -265,11 +268,13 @@ private void synced_passkeys_are_offered_first () {
     var two = flow ();
     two.sync = one.sync;
     two.mauborgne = one.mauborgne;
-    var used = new Asked ().sign_in (two, request_options ());
+    // From a page below the site: Mauborgne is asked for the site the passkeys belong to
+    var used = new Asked ().sign_in (two, request_options (), "https://app.example.com");
     shows (two, "sam, in Mauborgne");
     pick (two, 0);
     used.succeeds ();
     assert_cmpstr (used.response, EQ, "{\"id\":\"synced\"}");
+    assert_cmpstr (mauborgne.listed_for, EQ, "https://example.com");
     assert_true (mauborgne.last_request.contains ("c3luY2Vk"));
 }
 
